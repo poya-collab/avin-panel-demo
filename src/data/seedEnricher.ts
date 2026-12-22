@@ -341,6 +341,7 @@ export function enrichEmployees(
       gender: demo.gender,
       maritalStatus: demo.maritalStatus,
       directPhone: extra.directPhone ?? `۰۲۱-۸۸۷۷۱${100 + idx}`,
+      mobilePhone: `0912000${String(1001 + idx).padStart(4, '0')}`,
       linkedinUrl: extra.linkedinUrl,
       skills: extra.skills ?? ['تخصص صنعت دارو', 'همکاری تیمی'],
       languages: extra.languages ?? ['فارسی', 'انگلیسی'],
@@ -432,7 +433,14 @@ export function enrichCandidates(
   base: Array<
     Omit<
       Candidate,
-      'email' | 'phone' | 'skills' | 'rating' | 'tags' | 'statusHistory' | 'resumeFile'
+      | 'email'
+      | 'phone'
+      | 'skills'
+      | 'rating'
+      | 'tags'
+      | 'statusHistory'
+      | 'evaluations'
+      | 'resumeFile'
     >
   >,
 ): Candidate[] {
@@ -495,6 +503,44 @@ export function enrichCandidates(
           ]
         : []),
     ],
+    evaluations:
+      idx === 0
+        ? [
+            {
+              id: `eval-${c.id}-1`,
+              evaluatorName: 'الهام نوری',
+              evaluatorRole: 'مدیر منابع انسانی گروه',
+              dateJalali: '۱۴۰۵/۰۹/۲۸',
+              score: 5,
+              decision: 'پیشنهاد جذب',
+              note: 'ارتباط حرفه‌ای عالی و انطباق قوی با فرهنگ تضمین کیفیت.',
+            },
+            {
+              id: `eval-${c.id}-2`,
+              evaluatorName: 'سارا کاظمی',
+              evaluatorRole: 'مدیر تضمین کیفیت گروه',
+              dateJalali: '۱۴۰۵/۱۰/۰۱',
+              score: 4,
+              decision: 'پیشنهاد جذب',
+              note: 'تسلط عملی بر مستندسازی CAPA و ممیزی داخلی GMP.',
+            },
+          ]
+        : [
+            {
+              id: `eval-${c.id}-1`,
+              evaluatorName: c.reviewerName,
+              evaluatorRole: 'مصاحبه‌کننده تخصصی',
+              dateJalali: c.appliedDate,
+              score: ratingsMap[c.id] ?? 3,
+              decision:
+                c.status === 'accepted'
+                  ? 'پیشنهاد جذب'
+                  : c.status === 'rejected'
+                    ? 'عدم تأیید'
+                    : 'ادامه مصاحبه',
+              note: c.interviewNotes,
+            },
+          ],
   }));
 }
 

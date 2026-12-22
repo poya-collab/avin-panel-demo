@@ -22,9 +22,11 @@ import {
   Tag,
   Trash2,
   UserCheck,
+  UserPlus,
 } from 'lucide-react';
 import type {
   Candidate,
+  CandidateEvaluationDecision,
   CandidateStatus,
   CandidateTag,
   Course,
@@ -41,13 +43,22 @@ import { fileStorageService } from '../services/fileStorageService';
 import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { canAccessResumeBank, canViewRestrictedCourses, hasPermission } from '../utils/permissions';
 import { formatDurationFa, formatNumberFa, toPersianDigits } from '../utils/persian';
-import { courseSchema, sopSchema, type CourseInput, type SopInput } from '../utils/schemas';
+import {
+  candidateCreateSchema,
+  candidateEvaluationSchema,
+  courseSchema,
+  sopSchema,
+  type CandidateCreateInput,
+  type CourseInput,
+  type SopInput,
+} from '../utils/schemas';
 import { isSafeExternalUrl } from '../utils/videoEmbed';
 import { VideoEmbedModal } from '../components/academy/VideoEmbedModal';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
 import { Modal } from '../components/ui/Modal';
+import { TagInput } from '../components/ui/TagInput';
 
 interface AcademyPageProps {
   db: PortalDatabase;
@@ -87,6 +98,17 @@ const CANDIDATE_STATUS_META: Record<
 };
 
 const CANDIDATE_TAGS: CandidateTag[] = ['تخصصی', 'فوری', 'ذخیره استعداد'];
+const EVALUATION_DECISIONS: CandidateEvaluationDecision[] = [
+  'پیشنهاد جذب',
+  'ادامه مصاحبه',
+  'عدم تأیید',
+];
+
+const DECISION_TONE: Record<CandidateEvaluationDecision, 'sage' | 'blue' | 'rose'> = {
+  'پیشنهاد جذب': 'sage',
+  'ادامه مصاحبه': 'blue',
+  'عدم تأیید': 'rose',
+};
 
 export function AcademyPage({
   db,
@@ -154,18 +176,45 @@ export function AcademyPage({
   const [sopAttachments, setSopAttachments] = useState<StoredFile[]>([]);
   const [sopError, setSopError] = useState('');
 
+  const canEditResumes = hasPermission(activeRole, 'resume_bank:edit');
+
   // Resume Bank state
   const [resumeFilter, setResumeFilter] = useState<CandidateStatus | 'all'>('all');
   const [resumeQuery, setResumeQuery] = useState('');
+  const [addCandidateOpen, setAddCandidateOpen] = useState(false);
+  const [newCandForm, setNewCandForm] = useState<CandidateCreateInput>({
+    fullName: '',
+    targetRole: '',
+    companyId: db.companies[0]?.id ?? 'avin-darou',
+    departmentName: 'تضمین کیفیت',
+    email: '',
+    phone: '',
+    education: 'کارشناسی',
+    experienceYears: 2,
+    skills: [],
+    linkedinUrl: '',
+  });
+  const [newCandResume, setNewCandResume] = useState<StoredFile | undefined>(undefined);
+  const [newCandError, setNewCandError] = useState('');
+
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [candStatusDraft, setCandStatusDraft] = useState<CandidateStatus>('interviewing');
   const [candRatingDraft, setCandRatingDraft] = useState<number>(3);
   const [candTagsDraft, setCandTagsDraft] = useState<CandidateTag[]>([]);
   const [candNotesDraft, setCandNotesDraft] = useState('');
   const [candError, setCandError] = useState('');
+
+  // Multi-interviewer evaluation draft
+  const [evalAuthorId, setEvalAuthorId] = useState(currentUserId);
+  const [evalScore, setEvalScore] = useState(4);
+  const [evalDecision, setEvalDecision] = useState<CandidateEvaluationDecision>('پیشنهاد جذب');
+  const [evalNote, setEvalNote] = useState('');
+  const [evalError, setEvalError] = useState('');
+
   const [interviewDate, setInterviewDate] = useState(() => formatJalaliKey(getTodayJalali()));
   const [interviewTime, setInterviewTime] = useState('10:30');
   const [interviewLocation, setInterviewLocation] = useState('اتاق جلسات منابع انسانی / آنلاین');
+  const [selectedInterviewers, setSelectedInterviewers] = useState<string[]>([actorName]);
   const [interviewError, setInterviewError] = useState('');
 
   const editingCandidate = editingCandidateId
@@ -343,15 +392,90 @@ export function AcademyPage({
     setSopModalOpen(false);
   };
 
+  const openAddCandidate = () => {
+    setNewCandForm({
+      fullName: '',
+      targetRole: '',
+      companyId: db.companies[0]?.id ?? 'avin-darou',
+      departmentName: db.departments[0]?.name ?? 'تضمین کیفیت',
+      email: '',
+      phone: '',
+      education: 'کارشناسی',
+      experienceYears: 2,
+      skills: [],
+      linkedinUrl: '',
+    });
+    setNewCandResume(undefined);
+    setNewCandError('');
+    setAddCandidateOpen(true);
+  };
+
+  const handleAddCandidateSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = candidateCreateSchema.safeParse(newCandForm);
+    if (!parsed.success) {
+      setNewCandError(parsed.error.issues[0]?.message ?? 'اطلاعات متقاضی نامعتبر است');
+      return;
+    }
+    try {
+      academyService.addCandidate(parsed.data, actorName, newCandResume);
+      setNewCandError('');
+      setAddCandidateOpen(false);
+      onNotify(`پرونده «${parsed.data.fullName}» در رزومه‌بانک ثبت شد.`);
+    } catch (err) {
+      setNewCandError(err instanceof Error ? err.message : 'خطا در ثبت متقاضی');
+    }
+  };
+
   const openCandidateEditor = (cand: Candidate) => {
     setEditingCandidateId(cand.id);
     setCandStatusDraft(cand.status);
     setCandRatingDraft(cand.rating);
     setCandTagsDraft(cand.tags);
     setCandNotesDraft(cand.interviewNotes);
+    setEvalAuthorId(currentUserId);
+    setEvalScore(4);
+    setEvalDecision('پیشنهاد جذب');
+    setEvalNote('');
+    setEvalError('');
     setInterviewDate(cand.scheduledInterviewDate ?? formatJalaliKey(getTodayJalali()));
+    setSelectedInterviewers(
+      cand.scheduledInterviewers && cand.scheduledInterviewers.length > 0
+        ? cand.scheduledInterviewers
+        : [actorName],
+    );
     setInterviewError('');
     setCandError('');
+  };
+
+  const handleAddEvaluation = () => {
+    if (!editingCandidate) return;
+    const evaluator = db.employees.find((e) => e.id === evalAuthorId);
+    const parsed = candidateEvaluationSchema.safeParse({
+      evaluatorName: evaluator?.fullName ?? actorName,
+      evaluatorRole: evaluator?.primaryTitle ?? 'ارزیاب مصاحبه',
+      score: evalScore,
+      decision: evalDecision,
+      note: evalNote,
+    });
+    if (!parsed.success) {
+      setEvalError(parsed.error.issues[0]?.message ?? 'اطلاعات ارزیابی نامعتبر است');
+      return;
+    }
+    try {
+      academyService.addCandidateEvaluation(editingCandidate.id, parsed.data);
+      setEvalNote('');
+      setEvalError('');
+      onNotify(`ارزیابی ${parsed.data.evaluatorName} ثبت شد.`);
+    } catch (err) {
+      setEvalError(err instanceof Error ? err.message : 'خطا در ثبت ارزیابی');
+    }
+  };
+
+  const toggleInterviewer = (name: string) => {
+    setSelectedInterviewers((prev) =>
+      prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
+    );
   };
 
   const handleCandidateSave = () => {
@@ -374,19 +498,24 @@ export function AcademyPage({
 
   const handleScheduleInterview = () => {
     if (!editingCandidate) return;
+    if (selectedInterviewers.length === 0) {
+      setInterviewError('حداقل یک مصاحبه‌کننده انتخاب کنید.');
+      return;
+    }
     try {
       const scope = hasPermission(activeRole, 'calendar:manage_holding')
         ? 'company'
         : hasPermission(activeRole, 'calendar:manage_department')
           ? 'department'
           : 'personal';
+      const interviewerList = selectedInterviewers.join('، ');
       calendarService.addEvent(
         {
           title: `مصاحبه ${editingCandidate.fullName} (${editingCandidate.targetRole})`,
           dateJalali: interviewDate,
           timeLabel: interviewTime,
           location: interviewLocation,
-          description: `جلسه مصاحبه تخصصی واحد ${editingCandidate.departmentName} — ارزیاب: ${actorName}`,
+          description: `مصاحبه تخصصی واحد ${editingCandidate.departmentName} — مصاحبه‌کنندگان: ${interviewerList}`,
           category: 'جلسه',
           scope,
           companyId: editingCandidate.companyId,
@@ -395,7 +524,11 @@ export function AcademyPage({
         currentUserId,
         activeRole,
       );
-      academyService.setCandidateInterviewDate(editingCandidate.id, interviewDate);
+      academyService.setCandidateInterviewDate(
+        editingCandidate.id,
+        interviewDate,
+        selectedInterviewers,
+      );
       setInterviewError('');
       onNotify(`جلسه مصاحبه ${editingCandidate.fullName} در تقویم پیشخوان ثبت شد.`);
     } catch (err) {
@@ -483,6 +616,17 @@ export function AcademyPage({
           >
             <Plus className="h-4 w-4" />
             <span>ثبت سند / SOP جدید</span>
+          </button>
+        )}
+
+        {activeTab === 'resumes' && canEditResumes && (
+          <button
+            type="button"
+            onClick={openAddCandidate}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+          >
+            <UserPlus className="h-4 w-4 text-amber-300" />
+            <span>+ ثبت متقاضی جدید</span>
           </button>
         )}
       </div>
@@ -1546,281 +1690,592 @@ export function AcademyPage({
         }
         maxWidthClass="max-w-4xl"
       >
-        {editingCandidate && (
-          <div className="grid gap-4 lg:grid-cols-12">
-            {/* Left Column: Contact, Resume, History */}
-            <div className="space-y-3.5 lg:col-span-5">
-              {/* Contact & Profile Summary */}
-              <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700">
-                <div className="flex items-center gap-2">
-                  <Mail className="h-3.5 w-3.5 text-blue-900" />
-                  <span dir="ltr" className="truncate font-mono">
-                    {editingCandidate.email}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 tabular-nums">
-                  <Phone className="h-3.5 w-3.5 text-emerald-700" />
-                  <span dir="ltr">{editingCandidate.phone}</span>
-                </div>
-                <div className="flex flex-wrap gap-3 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600 tabular-nums">
-                  <span>
-                    تحصیلات:{' '}
-                    <strong className="text-slate-900">{editingCandidate.education}</strong>
-                  </span>
-                  <span>
-                    سابقه:{' '}
-                    <strong className="text-slate-900">
-                      {toPersianDigits(editingCandidate.experienceYears)} سال
-                    </strong>
-                  </span>
-                </div>
-                {editingCandidate.skills.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {editingCandidate.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200"
-                      >
-                        {skill}
+        {editingCandidate &&
+          (() => {
+            const evaluations = editingCandidate.evaluations ?? [];
+            const avgScore =
+              evaluations.length > 0
+                ? (
+                    evaluations.reduce((sum, item) => sum + item.score, 0) / evaluations.length
+                  ).toFixed(1)
+                : editingCandidate.rating.toFixed(1);
+            return (
+              <div className="grid gap-4 lg:grid-cols-12">
+                {/* Left Column: Contact, Editable Skills, Resume, Per-Evaluator History */}
+                <div className="space-y-3.5 lg:col-span-5">
+                  <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-3.5 w-3.5 text-blue-900" />
+                      <span dir="ltr" className="truncate font-mono">
+                        {editingCandidate.email}
                       </span>
-                    ))}
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {editingCandidate.linkedinUrl &&
-                    isSafeExternalUrl(editingCandidate.linkedinUrl) && (
-                      <a
-                        href={editingCandidate.linkedinUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200 hover:bg-sky-50"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        پروفایل حرفه‌ای
-                      </a>
-                    )}
-                  {editingCandidate.portfolioUrl &&
-                    isSafeExternalUrl(editingCandidate.portfolioUrl) && (
-                      <a
-                        href={editingCandidate.portfolioUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
-                      >
-                        <ExternalLink className="h-3 w-3" />
-                        نمونه‌کار
-                      </a>
-                    )}
-                </div>
-              </div>
-
-              {/* Resume PDF Upload / Preview / Download */}
-              <FileUploadZone
-                label="فایل رزومه متقاضی (PDF / DOCX)"
-                accept=".pdf,.doc,.docx"
-                category="resume"
-                files={editingCandidate.resumeFile ? [editingCandidate.resumeFile] : []}
-                onAddFile={(file) => {
-                  academyService.attachCandidateResume(editingCandidate.id, file);
-                  onNotify('فایل رزومه متقاضی پیوست شد.');
-                }}
-                compact
-              />
-
-              {/* Audit History Timeline */}
-              {editingCandidate.statusHistory.length > 0 && (
-                <div className="space-y-1.5">
-                  <h4 className="text-xs font-bold text-slate-800">تاریخچه تغییرات وضعیت</h4>
-                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-2.5">
-                    {[...editingCandidate.statusHistory].reverse().map((h) => (
-                      <div
-                        key={h.id}
-                        className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-2 text-[11px] ring-1 ring-slate-100"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <span className="font-bold text-slate-900">
-                            {CANDIDATE_STATUS_META[h.status].label}
-                          </span>{' '}
-                          <span className="text-slate-500">توسط {h.changedBy}</span>
-                          <p className="mt-0.5 text-slate-600">{h.note}</p>
-                        </div>
-                        <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
-                          {h.changedAt}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Right Column: Evaluation & Interview Scheduler */}
-            <div className="space-y-3.5 lg:col-span-7">
-              {/* Status, Rating & Tags */}
-              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    وضعیت متقاضی
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map((st) => {
-                      const meta = CANDIDATE_STATUS_META[st];
-                      return (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => setCandStatusDraft(st)}
-                          className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
-                            candStatusDraft === st
-                              ? `${meta.badgeClass} ring-2 ring-slate-900/10`
-                              : 'border-slate-200 bg-white text-slate-600'
-                          }`}
-                        >
-                          <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                          {meta.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      امتیاز ({toPersianDigits(candRatingDraft)} از ۵)
-                    </label>
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => setCandRatingDraft(n)}
-                          className="rounded-lg p-1 hover:bg-amber-50"
-                          aria-label={`امتیاز ${n}`}
-                        >
-                          <Star
-                            className={`h-4 w-4 ${
-                              n <= candRatingDraft
-                                ? 'fill-amber-400 text-amber-400'
-                                : 'text-slate-300'
-                            }`}
-                          />
-                        </button>
-                      ))}
                     </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                      <Tag className="h-3.5 w-3.5" />
-                      برچسب‌ها
-                    </label>
-                    <div className="flex flex-wrap gap-1">
-                      {CANDIDATE_TAGS.map((tag) => {
-                        const active = candTagsDraft.includes(tag);
-                        return (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => toggleCandidateTag(tag)}
-                            className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
-                              active
-                                ? 'border-blue-900 bg-blue-900 text-white'
-                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                            }`}
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <Phone className="h-3.5 w-3.5 text-emerald-700" />
+                      <span dir="ltr">{editingCandidate.phone}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-3 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600 tabular-nums">
+                      <span>
+                        تحصیلات:{' '}
+                        <strong className="text-slate-900">{editingCandidate.education}</strong>
+                      </span>
+                      <span>
+                        سابقه:{' '}
+                        <strong className="text-slate-900">
+                          {toPersianDigits(editingCandidate.experienceYears)} سال
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="border-t border-slate-200/70 pt-2">
+                      <TagInput
+                        label="مهارت‌ها و برچسب‌های تخصصی"
+                        tags={editingCandidate.skills}
+                        onChange={(nextSkills) =>
+                          academyService.updateCandidateSkills(editingCandidate.id, nextSkills)
+                        }
+                        placeholder="مهارت جدید و Enter..."
+                        chipClassName="bg-white text-slate-800 border-slate-200"
+                        addButtonLabel="افزودن مهارت"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {editingCandidate.linkedinUrl &&
+                        isSafeExternalUrl(editingCandidate.linkedinUrl) && (
+                          <a
+                            href={editingCandidate.linkedinUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200 hover:bg-sky-50"
                           >
-                            {tag}
-                          </button>
-                        );
-                      })}
+                            <ExternalLink className="h-3 w-3" />
+                            لینکدین
+                          </a>
+                        )}
+                      {editingCandidate.portfolioUrl &&
+                        isSafeExternalUrl(editingCandidate.portfolioUrl) && (
+                          <a
+                            href={editingCandidate.portfolioUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            نمونه‌کار
+                          </a>
+                        )}
                     </div>
+                  </div>
+
+                  {/* Resume PDF Upload / Preview / Download */}
+                  <FileUploadZone
+                    label="فایل رزومه متقاضی (PDF / DOCX)"
+                    accept=".pdf,.doc,.docx"
+                    category="resume"
+                    files={editingCandidate.resumeFile ? [editingCandidate.resumeFile] : []}
+                    onAddFile={(file) => {
+                      academyService.attachCandidateResume(editingCandidate.id, file);
+                      onNotify('فایل رزومه متقاضی پیوست شد.');
+                    }}
+                    compact
+                  />
+
+                  {/* Per-Interviewer Evaluations List */}
+                  <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-bold text-slate-900">
+                        ارزیابی مصاحبه‌کنندگان ({toPersianDigits(evaluations.length)})
+                      </h4>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200 tabular-nums">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        میانگین: {toPersianDigits(avgScore)} از ۵
+                      </span>
+                    </div>
+                    {evaluations.length === 0 ? (
+                      <p className="rounded-xl bg-slate-50 px-3 py-3 text-center text-[11px] text-slate-400">
+                        هنوز ارزیابی مستقل ثبت نشده است.
+                      </p>
+                    ) : (
+                      <div className="max-h-52 space-y-2 overflow-y-auto">
+                        {evaluations.map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="rounded-xl border border-slate-100 bg-slate-50/80 p-2.5 text-[11px]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <div>
+                                <span className="font-bold text-slate-900">{ev.evaluatorName}</span>
+                                <span className="mr-1.5 text-[10px] text-slate-500">
+                                  ({ev.evaluatorRole})
+                                </span>
+                              </div>
+                              <span className="text-[10px] text-slate-400 tabular-nums">
+                                {ev.dateJalali}
+                              </span>
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <Star
+                                    key={n}
+                                    className={`h-3 w-3 ${
+                                      n <= ev.score
+                                        ? 'fill-amber-400 text-amber-400'
+                                        : 'text-slate-300'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <Badge tone={DECISION_TONE[ev.decision]}>{ev.decision}</Badge>
+                            </div>
+                            <p className="mt-1.5 leading-5 text-slate-700">{ev.note}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    یادداشت ارزیابی جدید
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={candNotesDraft}
-                    onChange={(e) => setCandNotesDraft(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-5 outline-none focus:border-blue-900 focus:bg-white"
-                  />
-                </div>
+                {/* Right Column: Add Evaluation, Overall Status & Interview Scheduler */}
+                <div className="space-y-3.5 lg:col-span-7">
+                  {/* New Multi-Interviewer Evaluation Form */}
+                  <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+                    <h4 className="text-xs font-bold text-emerald-950">
+                      ثبت امتیاز و نظر مصاحبه‌کننده جدید
+                    </h4>
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                          مصاحبه‌کننده / ارزیاب
+                        </label>
+                        <select
+                          value={evalAuthorId}
+                          onChange={(e) => setEvalAuthorId(e.target.value)}
+                          className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs"
+                        >
+                          {db.employees.map((emp) => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.fullName} — {emp.primaryTitle}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                          نظر نهایی ارزیاب
+                        </label>
+                        <select
+                          value={evalDecision}
+                          onChange={(e) =>
+                            setEvalDecision(e.target.value as CandidateEvaluationDecision)
+                          }
+                          className="h-9 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs"
+                        >
+                          {EVALUATION_DECISIONS.map((dec) => (
+                            <option key={dec} value={dec}>
+                              {dec}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        امتیاز ارزیاب ({toPersianDigits(evalScore)} از ۵):
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setEvalScore(n)}
+                            className="rounded-lg p-1 hover:bg-amber-50"
+                            aria-label={`امتیاز ارزیاب ${n}`}
+                          >
+                            <Star
+                              className={`h-4 w-4 ${
+                                n <= evalScore ? 'fill-amber-400 text-amber-400' : 'text-slate-300'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={evalNote}
+                      onChange={(e) => setEvalNote(e.target.value)}
+                      placeholder="مشاهدات تخصصی، نقاط قوت و جمع‌بندی مصاحبه..."
+                      className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs leading-5 outline-none focus:border-emerald-700"
+                    />
+                    {evalError && (
+                      <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
+                        {evalError}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAddEvaluation}
+                      className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
+                    >
+                      ثبت نظر ارزیاب در پرونده
+                    </button>
+                  </div>
 
-                {candError && (
-                  <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-800">
-                    {candError}
-                  </p>
-                )}
+                  {/* Overall Status & Tags */}
+                  <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                        وضعیت کلی متقاضی
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map(
+                          (st) => {
+                            const meta = CANDIDATE_STATUS_META[st];
+                            return (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => setCandStatusDraft(st)}
+                                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+                                  candStatusDraft === st
+                                    ? `${meta.badgeClass} ring-2 ring-slate-900/10`
+                                    : 'border-slate-200 bg-white text-slate-600'
+                                }`}
+                              >
+                                <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                                {meta.label}
+                              </button>
+                            );
+                          },
+                        )}
+                      </div>
+                    </div>
 
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleCandidateSave}
-                    className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
-                  >
-                    ذخیره ارزیابی و ثبت در تاریخچه
-                  </button>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-slate-700">
+                          امتیاز کلی ({toPersianDigits(candRatingDraft)} از ۵)
+                        </label>
+                        <div className="flex items-center gap-0.5">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setCandRatingDraft(n)}
+                              className="rounded-lg p-1 hover:bg-amber-50"
+                              aria-label={`امتیاز ${n}`}
+                            >
+                              <Star
+                                className={`h-4 w-4 ${
+                                  n <= candRatingDraft
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-300'
+                                }`}
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                          <Tag className="h-3.5 w-3.5" />
+                          برچسب‌ها
+                        </label>
+                        <div className="flex flex-wrap gap-1">
+                          {CANDIDATE_TAGS.map((tag) => {
+                            const active = candTagsDraft.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() => toggleCandidateTag(tag)}
+                                className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                                  active
+                                    ? 'border-blue-900 bg-blue-900 text-white'
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                {tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={candNotesDraft}
+                      onChange={(e) => setCandNotesDraft(e.target.value)}
+                      placeholder="خلاصه وضعیت نهایی..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-5 outline-none focus:border-blue-900 focus:bg-white"
+                    />
+
+                    {candError && (
+                      <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-800">
+                        {candError}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleCandidateSave}
+                        className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-900"
+                      >
+                        ذخیره وضعیت کلی
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Schedule Interview into Dashboard Jalali Calendar */}
+                  <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                        <CalendarPlus className="h-4 w-4 text-blue-900" />
+                        زمان‌بندی مصاحبه (ثبت مستقیم در تقویم)
+                      </h4>
+                      {editingCandidate.scheduledInterviewDate && (
+                        <Badge tone="sage" className="tabular-nums">
+                          زمان فعلی: {toPersianDigits(editingCandidate.scheduledInterviewDate)}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={interviewDate}
+                        onChange={(e) => setInterviewDate(e.target.value)}
+                        placeholder="1405-10-05"
+                        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                      />
+                      <input
+                        type="text"
+                        dir="ltr"
+                        value={interviewTime}
+                        onChange={(e) => setInterviewTime(e.target.value)}
+                        placeholder="10:30"
+                        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                      />
+                      <input
+                        type="text"
+                        value={interviewLocation}
+                        onChange={(e) => setInterviewLocation(e.target.value)}
+                        placeholder="محل یا لینک جلسه"
+                        className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                        انتخاب مصاحبه‌کننده(ها)
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {db.employees.map((emp) => {
+                          const selected = selectedInterviewers.includes(emp.fullName);
+                          return (
+                            <button
+                              key={emp.id}
+                              type="button"
+                              onClick={() => toggleInterviewer(emp.fullName)}
+                              className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                                selected
+                                  ? 'border-blue-900 bg-blue-900 text-white'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {emp.fullName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    {interviewError && (
+                      <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
+                        {interviewError}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleScheduleInterview}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      افزودن جلسه مصاحبه به تقویم
+                    </button>
+                  </div>
                 </div>
               </div>
+            );
+          })()}
+      </Modal>
 
-              {/* Schedule Interview into Dashboard Jalali Calendar */}
-              <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
-                    <CalendarPlus className="h-4 w-4 text-blue-900" />
-                    زمان‌بندی مصاحبه (ثبت مستقیم در تقویم)
-                  </h4>
-                  {editingCandidate.scheduledInterviewDate && (
-                    <Badge tone="sage" className="tabular-nums">
-                      زمان فعلی: {toPersianDigits(editingCandidate.scheduledInterviewDate)}
-                    </Badge>
-                  )}
-                </div>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={interviewDate}
-                    onChange={(e) => setInterviewDate(e.target.value)}
-                    placeholder="1405-10-05"
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
-                  />
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={interviewTime}
-                    onChange={(e) => setInterviewTime(e.target.value)}
-                    placeholder="10:30"
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
-                  />
-                  <input
-                    type="text"
-                    value={interviewLocation}
-                    onChange={(e) => setInterviewLocation(e.target.value)}
-                    placeholder="محل یا لینک جلسه"
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                  />
-                </div>
-                {interviewError && (
-                  <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
-                    {interviewError}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={handleScheduleInterview}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
-                >
-                  <CalendarPlus className="h-3.5 w-3.5" />
-                  افزودن جلسه مصاحبه به تقویم
-                </button>
-              </div>
-            </div>
+      {/* Add New Candidate Modal */}
+      <Modal
+        isOpen={addCandidateOpen}
+        onClose={() => setAddCandidateOpen(false)}
+        title="ثبت متقاضی و رزومه جدید"
+        subtitle="افزودن مستقیم متقاضی به بانک رزومه گروه دارویی اوین"
+        maxWidthClass="max-w-4xl"
+      >
+        <form
+          onSubmit={handleAddCandidateSubmit}
+          className="grid gap-3.5 md:grid-cols-2"
+          noValidate
+        >
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              نام و نام خانوادگی
+            </label>
+            <input
+              type="text"
+              value={newCandForm.fullName}
+              onChange={(e) => setNewCandForm({ ...newCandForm, fullName: e.target.value })}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
           </div>
-        )}
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">موقعیت شغلی</label>
+            <input
+              type="text"
+              value={newCandForm.targetRole}
+              onChange={(e) => setNewCandForm({ ...newCandForm, targetRole: e.target.value })}
+              placeholder="مثلاً کارشناس تضمین کیفیت"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">شرکت هدف</label>
+            <select
+              value={newCandForm.companyId}
+              onChange={(e) => setNewCandForm({ ...newCandForm, companyId: e.target.value })}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+            >
+              {db.companies.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nameFa}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">دپارتمان</label>
+            <input
+              type="text"
+              value={newCandForm.departmentName}
+              onChange={(e) => setNewCandForm({ ...newCandForm, departmentName: e.target.value })}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">ایمیل</label>
+            <input
+              type="email"
+              dir="ltr"
+              value={newCandForm.email}
+              onChange={(e) => setNewCandForm({ ...newCandForm, email: e.target.value })}
+              placeholder="candidate@example.com"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">شماره موبایل</label>
+            <input
+              type="tel"
+              dir="ltr"
+              value={newCandForm.phone}
+              onChange={(e) => setNewCandForm({ ...newCandForm, phone: e.target.value })}
+              placeholder="09124564566"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">تحصیلات</label>
+            <input
+              type="text"
+              value={newCandForm.education}
+              onChange={(e) => setNewCandForm({ ...newCandForm, education: e.target.value })}
+              placeholder="مثلاً کارشناسی ارشد داروسازی"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              سابقه کار (سال)
+            </label>
+            <input
+              type="number"
+              min={0}
+              value={newCandForm.experienceYears}
+              onChange={(e) =>
+                setNewCandForm({ ...newCandForm, experienceYears: Number(e.target.value) })
+              }
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <TagInput
+              label="مهارت‌ها"
+              tags={newCandForm.skills}
+              onChange={(skills) => setNewCandForm({ ...newCandForm, skills })}
+              placeholder="مهارت جدید تایپ کنید و Enter بزنید..."
+              addButtonLabel="افزودن مهارت"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              آدرس لینکدین (اختیاری)
+            </label>
+            <input
+              type="url"
+              dir="ltr"
+              value={newCandForm.linkedinUrl ?? ''}
+              onChange={(e) => setNewCandForm({ ...newCandForm, linkedinUrl: e.target.value })}
+              placeholder="https://www.linkedin.com/in/..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <div>
+            <FileUploadZone
+              label="فایل رزومه (PDF / DOCX)"
+              accept=".pdf,.doc,.docx"
+              category="resume"
+              files={newCandResume ? [newCandResume] : []}
+              onAddFile={(file) => setNewCandResume(file)}
+              onRemoveFile={() => setNewCandResume(undefined)}
+              compact
+            />
+          </div>
+
+          {newCandError && (
+            <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-800 md:col-span-2">
+              {newCandError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 md:col-span-2">
+            <button
+              type="button"
+              onClick={() => setAddCandidateOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              انصراف
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+            >
+              ثبت متقاضی
+            </button>
+          </div>
+        </form>
       </Modal>
 
       <VideoEmbedModal

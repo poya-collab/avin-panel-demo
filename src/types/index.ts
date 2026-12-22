@@ -124,6 +124,7 @@ export interface Employee {
   email: string;
   phoneExt: string;
   directPhone?: string;
+  mobilePhone?: string;
   linkedinUrl?: string;
   systemRole: UserRole;
   primaryTitle: string;
@@ -277,6 +278,18 @@ export interface CandidateStatusHistoryEntry {
   changedAt: string;
 }
 
+export type CandidateEvaluationDecision = 'پیشنهاد جذب' | 'ادامه مصاحبه' | 'عدم تأیید';
+
+export interface CandidateEvaluation {
+  id: string;
+  evaluatorName: string;
+  evaluatorRole: string;
+  dateJalali: string;
+  score: number; // 1..5
+  decision: CandidateEvaluationDecision;
+  note: string;
+}
+
 export interface Candidate {
   id: string;
   fullName: string;
@@ -292,13 +305,15 @@ export interface Candidate {
   portfolioUrl?: string;
   appliedDate: string;
   status: CandidateStatus;
-  rating: number; // 1..5
+  rating: number; // 1..5 (auto-computed average when evaluations exist)
   tags: CandidateTag[];
   interviewNotes: string;
   reviewerName: string;
   resumeFile?: StoredFile;
   statusHistory: CandidateStatusHistoryEntry[];
+  evaluations: CandidateEvaluation[];
   scheduledInterviewDate?: string;
+  scheduledInterviewers?: string[];
 }
 
 export interface ChatAttachment {

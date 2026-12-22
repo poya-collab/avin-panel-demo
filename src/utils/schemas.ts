@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { toEnglishDigits } from './persian';
+import { normalizePhoneDigits, toEnglishDigits } from './persian';
 
 const companyIdSchema = z.string().trim().min(2, 'انتخاب شرکت الزامی است').max(48);
 const userRoleEnum = z.enum(['admin', 'manager', 'hr', 'employee']);
@@ -34,6 +34,15 @@ const optionalSafeUrl = z
     },
     { message: 'لینک باید با https:// یا http:// شروع شود' },
   );
+
+const optionalMobilePhoneSchema = z
+  .preprocess(
+    (v) => (typeof v === 'string' && v.trim() !== '' ? normalizePhoneDigits(v) : v),
+    z.string().trim().optional(),
+  )
+  .refine((val) => !val || /^09\d{9}$/.test(val), {
+    message: 'شماره تلفن همراه معتبر وارد کنید (مثلاً 09124564566)',
+  });
 
 export const handleSchema = z
   .string()
@@ -89,6 +98,7 @@ export const employeeSchema = z.object({
     (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
     z.string().trim().max(24).optional(),
   ),
+  mobilePhone: optionalMobilePhoneSchema,
   linkedinUrl: optionalSafeUrl,
   officeLocation: z.string().trim().max(80).optional(),
   systemRole: userRoleEnum,
@@ -145,6 +155,7 @@ export const profileUpdateSchema = z.object({
     (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
     z.string().trim().max(24).optional(),
   ),
+  mobilePhone: optionalMobilePhoneSchema,
   phoneExt: z
     .preprocess(normalizedNumericString, z.string())
     .pipe(z.string().min(2, 'داخلی تلفن الزامی است').max(16)),
@@ -233,6 +244,33 @@ export const candidateUpdateSchema = z.object({
     .string()
     .trim()
     .min(3, 'یادداشت ارزیابی باید حداقل ۳ کاراکتر باشد')
+    .max(1000, 'حداکثر ۱۰۰۰ کاراکتر مجاز است'),
+});
+
+export const candidateCreateSchema = z.object({
+  fullName: z.string().trim().min(3, 'نام و نام خانوادگی متقاضی الزامی است').max(80),
+  targetRole: z.string().trim().min(2, 'موقعیت شغلی الزامی است').max(80),
+  companyId: companyIdSchema,
+  departmentName: z.string().trim().min(2, 'نام دپارتمان الزامی است').max(60),
+  email: z.string().trim().email('ایمیل معتبر وارد کنید'),
+  phone: z
+    .preprocess((v) => (typeof v === 'string' ? normalizePhoneDigits(v) : v), z.string().trim())
+    .pipe(z.string().regex(/^09\d{9}$/, 'شماره موبایل معتبر وارد کنید (مثلاً 09124564566)')),
+  education: z.string().trim().min(2, 'مدرک تحصیلی الزامی است').max(80),
+  experienceYears: normalizedInt(0, 50, 'سابقه منفی مجاز نیست', 'حداکثر ۵۰ سال'),
+  skills: z.array(z.string().trim().min(1).max(40)).max(20),
+  linkedinUrl: optionalSafeUrl,
+});
+
+export const candidateEvaluationSchema = z.object({
+  evaluatorName: z.string().trim().min(2, 'نام ارزیاب الزامی است').max(80),
+  evaluatorRole: z.string().trim().min(2).max(80),
+  score: z.number().int().min(1, 'امتیاز بین ۱ تا ۵').max(5, 'امتیاز بین ۱ تا ۵'),
+  decision: z.enum(['پیشنهاد جذب', 'ادامه مصاحبه', 'عدم تأیید']),
+  note: z
+    .string()
+    .trim()
+    .min(3, 'یادداشت ارزیابی حداقل ۳ کاراکتر است')
     .max(1000, 'حداکثر ۱۰۰۰ کاراکتر مجاز است'),
 });
 
@@ -397,6 +435,8 @@ export type NewsEventInput = z.infer<typeof newsEventSchema>;
 export type CourseInput = z.infer<typeof courseSchema>;
 export type SopInput = z.infer<typeof sopSchema>;
 export type CandidateUpdateInput = z.infer<typeof candidateUpdateSchema>;
+export type CandidateCreateInput = z.infer<typeof candidateCreateSchema>;
+export type CandidateEvaluationInput = z.infer<typeof candidateEvaluationSchema>;
 export type CalendarEventInput = z.infer<typeof calendarEventSchema>;
 export type DrugRecordInput = z.infer<typeof drugRecordSchema>;
 export type AiConfigInput = z.infer<typeof aiConfigSchema>;

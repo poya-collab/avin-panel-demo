@@ -343,6 +343,7 @@ export const orgService = {
               bio: parsed.bio,
               email: parsed.email,
               directPhone: parsed.directPhone ?? emp.directPhone,
+              mobilePhone: parsed.mobilePhone ?? emp.mobilePhone,
               phoneExt: parsed.phoneExt,
               linkedinUrl: parsed.linkedinUrl,
               officeLocation: parsed.officeLocation,

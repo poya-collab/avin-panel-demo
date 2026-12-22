@@ -20,6 +20,7 @@ import { passwordChangeSchema, profileUpdateSchema } from '../utils/schemas';
 import { Avatar, AVATAR_STYLE_COUNT } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
+import { TagInput } from '../components/ui/TagInput';
 
 interface ProfilePageProps {
   db: PortalDatabase;
@@ -41,10 +42,11 @@ export function ProfilePage({
   const [email, setEmail] = useState(currentUser.email);
   const [phoneExt, setPhoneExt] = useState(currentUser.phoneExt);
   const [directPhone, setDirectPhone] = useState(currentUser.directPhone ?? '');
+  const [mobilePhone, setMobilePhone] = useState(currentUser.mobilePhone ?? '');
   const [officeLocation, setOfficeLocation] = useState(currentUser.officeLocation);
   const [linkedinUrl, setLinkedinUrl] = useState(currentUser.linkedinUrl ?? '');
-  const [skillsText, setSkillsText] = useState(currentUser.skills.join('، '));
-  const [languagesText, setLanguagesText] = useState(currentUser.languages.join('، '));
+  const [skills, setSkills] = useState<string[]>(currentUser.skills);
+  const [languages, setLanguages] = useState<string[]>(currentUser.languages);
   const [avatarStyle, setAvatarStyle] = useState(currentUser.avatarStyle ?? 0);
   const [avatarPhotoUrl, setAvatarPhotoUrl] = useState<string | undefined>(
     currentUser.avatarPhotoUrl,
@@ -63,12 +65,6 @@ export function ProfilePage({
   );
   const activeCount = db.courses.length - completedCourses.length;
   const progressPct = Math.round((completedCourses.length / Math.max(1, db.courses.length)) * 100);
-
-  const splitTags = (raw: string) =>
-    raw
-      .split(/[،,]/)
-      .map((s) => s.trim())
-      .filter(Boolean);
 
   const handlePhotoUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -92,10 +88,11 @@ export function ProfilePage({
       email,
       phoneExt,
       directPhone,
+      mobilePhone,
       linkedinUrl,
       officeLocation,
-      skills: splitTags(skillsText),
-      languages: splitTags(languagesText),
+      skills,
+      languages,
       avatarColor: currentUser.avatarColor,
       avatarStyle,
       avatarPhotoUrl,
@@ -313,26 +310,37 @@ export function ProfilePage({
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">تلفن ثابت</label>
+                <input
+                  type="tel"
+                  dir="ltr"
+                  value={directPhone}
+                  onChange={(e) => setDirectPhone(e.target.value)}
+                  placeholder="021-88771101"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
+                />
+              </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">داخلی</label>
                 <input
                   type="text"
                   value={phoneExt}
                   onChange={(e) => setPhoneExt(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  شماره تلفن همراه / تماس مستقیم
+                  تلفن همراه
                 </label>
                 <input
                   type="tel"
                   dir="ltr"
-                  value={directPhone}
-                  onChange={(e) => setDirectPhone(e.target.value)}
-                  placeholder="0912... یا 021-8877..."
+                  value={mobilePhone}
+                  onChange={(e) => setMobilePhone(e.target.value)}
+                  placeholder="09124564566"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
                 />
               </div>
@@ -344,37 +352,33 @@ export function ProfilePage({
                   type="text"
                   value={officeLocation}
                   onChange={(e) => setOfficeLocation(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
                 />
               </div>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  مهارت‌ها (با ویرگول جدا کنید)
-                </label>
-                <input
-                  type="text"
-                  value={skillsText}
-                  onChange={(e) => setSkillsText(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">زبان‌ها</label>
-                <input
-                  type="text"
-                  value={languagesText}
-                  onChange={(e) => setLanguagesText(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
-                />
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TagInput
+                label="مهارت‌ها"
+                tags={skills}
+                onChange={setSkills}
+                placeholder="مهارت جدید (مثلاً GMP)..."
+                chipClassName="bg-sky-50 text-blue-900 border-sky-200"
+                addButtonLabel="افزودن مهارت"
+              />
+              <TagInput
+                label="زبان‌ها"
+                tags={languages}
+                onChange={setLanguages}
+                placeholder="زبان جدید (مثلاً انگلیسی)..."
+                chipClassName="bg-slate-100 text-slate-800 border-slate-200"
+                addButtonLabel="افزودن زبان"
+              />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                لینک شبکه حرفه‌ای (اختیاری)
+                آدرس لینکدین (اختیاری)
               </label>
               <input
                 type="url"

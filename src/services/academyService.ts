@@ -1,5 +1,6 @@
 import type {
   Candidate,
+  CandidateEvaluation,
   CandidateStatus,
   CandidateTag,
   Course,
@@ -9,10 +10,14 @@ import type {
 import { formatJalaliDisplay, formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { formatTodayIso, generateId } from '../utils/persian';
 import {
+  candidateCreateSchema,
+  candidateEvaluationSchema,
   candidateImportSchema,
   candidateUpdateSchema,
   courseSchema,
   sopSchema,
+  type CandidateCreateInput,
+  type CandidateEvaluationInput,
   type CourseInput,
   type SopInput,
 } from '../utils/schemas';
@@ -183,11 +188,102 @@ export const academyService = {
     }));
   },
 
-  setCandidateInterviewDate(candidateId: string, dateJalali: string): void {
+  addCandidate(input: CandidateCreateInput, actorName: string, resumeFile?: StoredFile): Candidate {
+    const parsed = candidateCreateSchema.parse(input);
+    const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+    const created: Candidate = {
+      id: generateId('cand'),
+      fullName: parsed.fullName,
+      targetRole: parsed.targetRole,
+      departmentName: parsed.departmentName,
+      companyId: parsed.companyId,
+      email: parsed.email,
+      phone: parsed.phone,
+      experienceYears: parsed.experienceYears,
+      education: parsed.education,
+      skills: parsed.skills,
+      linkedinUrl: parsed.linkedinUrl || undefined,
+      appliedDate: todayDisplay,
+      status: 'interviewing',
+      rating: 3,
+      tags: ['تخصصی'],
+      interviewNotes: 'پرونده متقاضی ثبت شد و در انتظار ارزیابی مصاحبه‌کنندگان است.',
+      reviewerName: actorName,
+      resumeFile,
+      evaluations: [],
+      statusHistory: [
+        {
+          id: generateId('hist'),
+          status: 'interviewing',
+          note: 'ثبت پرونده متقاضی جدید در رزومه‌بانک',
+          changedBy: actorName,
+          changedAt: todayDisplay,
+        },
+      ],
+    };
+    dataStore.update((db) => ({
+      ...db,
+      candidates: [created, ...db.candidates],
+    }));
+    return created;
+  },
+
+  updateCandidateSkills(candidateId: string, skills: string[]): void {
+    const cleaned = Array.from(new Set(skills.map((s) => s.trim()).filter(Boolean))).slice(0, 20);
     dataStore.update((db) => ({
       ...db,
       candidates: db.candidates.map((cand) =>
-        cand.id === candidateId ? { ...cand, scheduledInterviewDate: dateJalali } : cand,
+        cand.id === candidateId ? { ...cand, skills: cleaned } : cand,
+      ),
+    }));
+  },
+
+  addCandidateEvaluation(
+    candidateId: string,
+    input: CandidateEvaluationInput,
+  ): CandidateEvaluation {
+    const parsed = candidateEvaluationSchema.parse(input);
+    const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+    const evaluation: CandidateEvaluation = {
+      id: generateId('eval'),
+      ...parsed,
+      dateJalali: todayDisplay,
+    };
+    dataStore.update((db) => ({
+      ...db,
+      candidates: db.candidates.map((cand) => {
+        if (cand.id !== candidateId) return cand;
+        const nextEvaluations = [evaluation, ...cand.evaluations];
+        const avg = Math.round(
+          nextEvaluations.reduce((sum, item) => sum + item.score, 0) / nextEvaluations.length,
+        );
+        return {
+          ...cand,
+          evaluations: nextEvaluations,
+          rating: avg,
+          reviewerName: parsed.evaluatorName,
+          interviewNotes: parsed.note,
+        };
+      }),
+    }));
+    return evaluation;
+  },
+
+  setCandidateInterviewDate(
+    candidateId: string,
+    dateJalali: string,
+    interviewerNames?: string[],
+  ): void {
+    dataStore.update((db) => ({
+      ...db,
+      candidates: db.candidates.map((cand) =>
+        cand.id === candidateId
+          ? {
+              ...cand,
+              scheduledInterviewDate: dateJalali,
+              scheduledInterviewers: interviewerNames ?? cand.scheduledInterviewers,
+            }
+          : cand,
       ),
     }));
   },
@@ -212,6 +308,7 @@ export const academyService = {
       tags: ['ذخیره استعداد'],
       interviewNotes: 'واردشده از طریق مرکز ورود اطلاعات (Excel/CSV)',
       reviewerName: actorName,
+      evaluations: [],
       statusHistory: [
         {
           id: generateId('hist'),

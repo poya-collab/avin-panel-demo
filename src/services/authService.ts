@@ -34,6 +34,7 @@ export const authService = {
       if (e.email.toLowerCase() === normalized) return true;
       if (e.handle.toLowerCase() === handleCandidate) return true;
       if (isPhoneQuery) {
+        if (e.mobilePhone && normalizePhoneDigits(e.mobilePhone) === phoneCandidate) return true;
         if (e.directPhone && normalizePhoneDigits(e.directPhone) === phoneCandidate) return true;
         if (normalizePhoneDigits(e.phoneExt) === phoneCandidate) return true;
       }

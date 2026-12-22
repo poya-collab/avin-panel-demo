@@ -90,7 +90,7 @@ export function createSeedDatabase(): PortalDatabase {
     sops: Parameters<typeof enrichSops>[0];
     candidates: Parameters<typeof enrichCandidates>[0];
   } = {
-    version: 4,
+    version: 5,
     knowledgeDocs: createSeedKnowledgeDocs(),
     attendanceRequests: createSeedAttendanceRequests(),
     attendanceSummaries: createSeedAttendanceSummaries(),

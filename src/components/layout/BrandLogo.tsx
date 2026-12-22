@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { GROUP_BRAND } from '../../data/brandConfig';
+
 interface BrandLogoProps {
   variant?: 'dark' | 'light';
   compact?: boolean;
@@ -5,34 +8,39 @@ interface BrandLogoProps {
 
 export function BrandLogo({ variant = 'dark', compact = false }: BrandLogoProps) {
   const isLight = variant === 'light';
+  const [imgError, setImgError] = useState(false);
 
   return (
     <div className="flex items-center gap-3 select-none">
-      {/* Geometric pharmaceutical emblem: capsule + molecular hexagon */}
-      <div
-        className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
-          isLight
-            ? 'bg-white/15 ring-1 ring-white/25'
-            : 'bg-gradient-to-br from-slate-900 to-blue-900 text-white'
-        }`}
-      >
-        <svg viewBox="0 0 32 32" fill="none" className="h-6 w-6" aria-hidden="true">
-          <path
-            d="M16 3L27 9.5V22.5L16 29L5 22.5V9.5L16 3Z"
-            stroke="currentColor"
-            strokeWidth="1.9"
-            className="text-sky-200"
+      {GROUP_BRAND.logoPath && !imgError ? (
+        <div
+          className={`flex h-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white px-2 shadow-sm ${
+            isLight ? 'ring-1 ring-white/25' : 'border border-slate-200'
+          }`}
+        >
+          <img
+            src={GROUP_BRAND.logoPath}
+            alt={GROUP_BRAND.logoAlt}
+            onError={() => setImgError(true)}
+            className="h-7 w-auto max-w-[110px] object-contain"
+            loading="eager"
+            decoding="async"
           />
-          <path
-            d="M16 9V23M9 16H23"
-            stroke="currentColor"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            className="text-white"
-          />
-          <circle cx="23" cy="9.5" r="2.2" className="fill-amber-400" />
-        </svg>
-      </div>
+        </div>
+      ) : (
+        <div
+          className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+            isLight
+              ? 'bg-white/15 ring-1 ring-white/25'
+              : 'bg-gradient-to-br from-slate-900 to-blue-900 text-white'
+          }`}
+        >
+          <span className="text-xs font-extrabold tracking-wide text-white">
+            {GROUP_BRAND.monogram}
+          </span>
+        </div>
+      )}
+
       {!compact && (
         <div className="flex flex-col leading-tight">
           <span
@@ -40,14 +48,14 @@ export function BrandLogo({ variant = 'dark', compact = false }: BrandLogoProps)
               isLight ? 'text-white' : 'text-slate-900'
             }`}
           >
-            گروه دارویی اوین
+            {GROUP_BRAND.nameFa}
           </span>
           <span
             className={`text-[11px] font-medium tracking-wide ${
               isLight ? 'text-sky-200/90' : 'text-slate-500'
             }`}
           >
-            Avin Pharma Group
+            {GROUP_BRAND.nameEn}
           </span>
         </div>
       )}

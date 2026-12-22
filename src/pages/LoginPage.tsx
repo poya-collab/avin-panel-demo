@@ -1,17 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import {
-  ArrowLeft,
-  Building2,
-  CheckCircle2,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Company } from '../types';
+import { getCompanyBrand, GROUP_BRAND } from '../data/brandConfig';
 import { loginSchema } from '../utils/schemas';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { BrandLogo } from '../components/layout/BrandLogo';
+import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 
 interface LoginPageProps {
   companies: Company[];
@@ -55,7 +49,8 @@ export function LoginPage({ companies, onDemoLogin, onEmailLogin }: LoginPagePro
                 <span>پورتال یکپارچه منابع انسانی، آموزش، کیفیت و ارتباطات</span>
               </div>
               <h1 className="text-3xl leading-[1.4] font-extrabold tracking-tight lg:text-4xl">
-                هم‌افزایی هوشمند در خانواده <span className="text-sky-300">گروه دارویی اوین</span>
+                هم‌افزایی هوشمند در خانواده{' '}
+                <span className="text-sky-300">{GROUP_BRAND.nameFa}</span>
               </h1>
               <p className="mt-4 text-sm leading-7 text-slate-300 lg:text-[15px]">
                 فضای کاری متمرکز برای راهبری سه شرکت تابعه، پایش شاخص‌های کلیدی دارویی، دسترسی به
@@ -64,14 +59,15 @@ export function LoginPage({ companies, onDemoLogin, onEmailLogin }: LoginPagePro
             </div>
           </div>
 
-          {/* 3 Subsidiary Cards */}
+          {/* 3 Subsidiary Cards (Config-driven from brandConfig.ts) */}
           <div className="relative z-10 mt-10 animate-fade-up" style={{ animationDelay: '90ms' }}>
             <p className="mb-3 text-xs font-semibold text-slate-400">
-              شرکت‌های تابعه گروه دارویی اوین
+              شرکت‌های تابعه {GROUP_BRAND.nameFa}
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
               {companies.map((company) => {
                 const active = company.id === activeCompanyId;
+                const brand = getCompanyBrand(company.id);
                 return (
                   <button
                     key={company.id}
@@ -84,17 +80,13 @@ export function LoginPage({ companies, onDemoLogin, onEmailLogin }: LoginPagePro
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <Building2
-                        className={`h-4 w-4 ${active ? 'text-amber-300' : 'text-sky-300'}`}
-                      />
+                      <SubsidiaryMark brand={brand} size="sm" />
                       <span className="text-[10px] text-slate-300 tabular-nums">
                         تأسیس {company.establishedYear}
                       </span>
                     </div>
-                    <h2 className="mt-2.5 text-sm font-bold text-white">{company.nameFa}</h2>
-                    <p className="mt-0.5 text-[11px] font-medium text-sky-200/80">
-                      {company.nameEn}
-                    </p>
+                    <h2 className="mt-2.5 text-sm font-bold text-white">{brand.nameFa}</h2>
+                    <p className="mt-0.5 text-[11px] font-medium text-sky-200/80">{brand.nameEn}</p>
                     <p className="mt-2 line-clamp-2 text-[11px] leading-5 text-slate-300">
                       {company.focusArea}
                     </p>

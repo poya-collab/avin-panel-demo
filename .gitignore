@@ -24,6 +24,7 @@ dist-ssr
 *.docx
 *.doc
 *.pdf
+لوگو/
 
 # Editor & OS files
 .vscode/*

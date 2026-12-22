@@ -1,17 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import {
-  Building2,
-  ChevronLeft,
-  Edit3,
-  Layers,
-  Plus,
-  Search,
-  Trash2,
-  UserPlus,
-  Users,
-} from 'lucide-react';
+import { ChevronLeft, Edit3, Layers, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import type { CompanyId, Department, Employee, PortalDatabase, UserRole } from '../types';
+import { getCompanyBrand } from '../data/brandConfig';
 import { AVATAR_PALETTE } from '../data/seed';
+import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { orgService } from '../services/orgService';
 import { canManageOrgStructure, ROLE_LABELS } from '../utils/permissions';
 import { toPersianDigits } from '../utils/persian';
@@ -251,6 +243,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
           <div className="flex flex-wrap gap-2">
             {db.companies.map((company) => {
               const active = company.id === selectedCompanyId;
+              const brand = getCompanyBrand(company.id);
               const memberCount = db.employees.filter((e) =>
                 e.memberships.some((m) => m.companyId === company.id),
               ).length;
@@ -262,14 +255,14 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                     setSelectedCompanyId(company.id);
                     setFocusedDeptId(null);
                   }}
-                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
+                  className={`inline-flex items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
                     active
                       ? 'bg-slate-900 text-white shadow-sm'
                       : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-200 hover:bg-sky-50'
                   }`}
                 >
-                  <Building2 className="h-4 w-4" />
-                  <span>{company.nameFa}</span>
+                  <SubsidiaryMark brand={brand} size="sm" />
+                  <span>{brand.nameFa}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
                       active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  BarChart3,
   Building2,
+  ChevronDown,
   ChevronLeft,
   Edit3,
   Layers,
@@ -31,6 +33,7 @@ import {
   type DepartmentInput,
   type EmployeeInput,
 } from '../utils/schemas';
+import { HrAnalyticsCharts } from '../components/analytics/HrAnalyticsCharts';
 import { Avatar, AVATAR_STYLE_COUNT } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -41,6 +44,7 @@ interface OrgChartPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
   activeCompanyId: CompanyId | 'all';
+  focusAnalyticsSignal?: number;
   onCompanyChange: (companyId: CompanyId | 'all') => void;
   onOpenCreateCompany: () => void;
   onOpenEmployeeProfile: (employeeId: string) => void;
@@ -59,6 +63,7 @@ export function OrgChartPage({
   db,
   activeRole,
   activeCompanyId,
+  focusAnalyticsSignal = 0,
   onCompanyChange,
   onOpenCreateCompany,
   onOpenEmployeeProfile,
@@ -72,6 +77,18 @@ export function OrgChartPage({
   );
   const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [analyticsOpen, setAnalyticsOpen] = useState(focusAnalyticsSignal > 0);
+
+  useEffect(() => {
+    if (focusAnalyticsSignal > 0) {
+      setAnalyticsOpen(true);
+      setTimeout(() => {
+        document
+          .getElementById('org-analytics')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    }
+  }, [focusAnalyticsSignal]);
 
   useEffect(() => {
     if (activeCompanyId !== 'all' && activeCompanyId !== selectedCompanyId) {
@@ -531,6 +548,50 @@ export function OrgChartPage({
           برای تمرکز (Drill-down) روی نام هر دپارتمان کلیک کنید.
         </span>
       </div>
+
+      {/* Inline Team & Structure Analytics Panel */}
+      <section
+        id="org-analytics"
+        className="scroll-mt-20 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs"
+      >
+        <button
+          type="button"
+          onClick={() => setAnalyticsOpen((prev) => !prev)}
+          aria-expanded={analyticsOpen}
+          className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-right transition hover:bg-slate-50"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-blue-900">
+              <BarChart3 className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">تحلیل و آمار ساختار تیم</h3>
+              <p className="text-[11px] text-slate-500">
+                تحصیلات، نسبت جنسیت، وضعیت تأهل، نسبت مدیر به کارشناس و سابقه همکاری
+              </p>
+            </div>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+              analyticsOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {analyticsOpen && (
+          <div className="border-t border-slate-100 bg-slate-50/50 p-5">
+            <HrAnalyticsCharts
+              db={db}
+              activeCompanyId={activeCompanyId}
+              layout="grid"
+              onSelectCompany={(companyId) => {
+                setSelectedCompanyId(companyId);
+                onCompanyChange(companyId);
+              }}
+            />
+          </div>
+        )}
+      </section>
 
       {/* Department action error banner */}
       {deptActionError && (

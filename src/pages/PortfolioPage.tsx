@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Edit3, Filter, Pill, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, Edit3, Filter, Pill, Plus, Search, Trash2 } from 'lucide-react';
 import type {
   CompanyId,
   DrugRecord,
@@ -93,6 +93,25 @@ export function PortfolioPage({
   const producedCount = scopedAll.filter((d) => d.drugType === 'تولیدی').length;
   const importedCount = scopedAll.filter((d) => d.drugType === 'وارداتی').length;
   const renewingCount = scopedAll.filter((d) => d.status === 'در حال تمدید').length;
+
+  // Live visual analytics derived from the currently filtered list
+  const filteredTotal = Math.max(1, filtered.length);
+  const filteredProduced = filtered.filter((d) => d.drugType === 'تولیدی').length;
+  const filteredImported = filtered.filter((d) => d.drugType === 'وارداتی').length;
+  const producedPct = Math.round((filteredProduced / filteredTotal) * 100);
+  const filteredActive = filtered.filter((d) => d.status === 'فعال').length;
+  const filteredRenewing = filtered.filter((d) => d.status === 'در حال تمدید').length;
+  const activeLicensePct = Math.round((filteredActive / filteredTotal) * 100);
+  const categoryBreakdown = THERAPEUTIC_CATEGORIES.map((cat) => ({
+    cat,
+    count: filtered.filter((d) => d.therapeuticCategory === cat).length,
+  }));
+  const maxCatCount = Math.max(1, ...categoryBreakdown.map((c) => c.count));
+  const companyBreakdown = db.companies.map((c) => ({
+    company: c,
+    count: filtered.filter((d) => d.companyId === c.id).length,
+  }));
+  const maxCompCount = Math.max(1, ...companyBreakdown.map((c) => c.count));
 
   const hasFilters =
     query.trim() !== '' ||
@@ -229,6 +248,144 @@ export function PortfolioPage({
             {formatNumberFa(renewingCount)}
           </div>
         </button>
+      </section>
+
+      {/* Live Visual Analytics Panel */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-blue-900">
+              <BarChart3 className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">نمای تحلیلی سبد دارویی</h2>
+              <p className="text-[11px] text-slate-500 tabular-nums">
+                محاسبه زنده بر اساس {formatNumberFa(filtered.length)} قلم داروی فیلترشده
+              </p>
+            </div>
+          </div>
+          {filteredRenewing > 0 && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-800 tabular-nums">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              {formatNumberFa(filteredRenewing)} پروانه نیازمند پیگیری تمدید
+            </span>
+          )}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {/* Produced vs Imported */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-800">تولیدی به وارداتی</span>
+              <span className="font-bold text-blue-900 tabular-nums">
+                {toPersianDigits(producedPct)}٪ تولیدی
+              </span>
+            </div>
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-sky-100">
+              <div
+                className="h-full bg-emerald-600 transition-all duration-500"
+                style={{ width: `${producedPct}%` }}
+              />
+              <div
+                className="h-full bg-sky-600 transition-all duration-500"
+                style={{ width: `${100 - producedPct}%` }}
+              />
+            </div>
+            <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                تولیدی: {formatNumberFa(filteredProduced)}
+              </span>
+              <span className="inline-flex items-center gap-1 font-semibold text-sky-900">
+                <span className="h-2 w-2 rounded-full bg-sky-600" />
+                وارداتی: {formatNumberFa(filteredImported)}
+              </span>
+            </div>
+          </div>
+
+          {/* License Status */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="font-bold text-slate-800">وضعیت پروانه‌ها</span>
+              <span className="font-bold text-emerald-800 tabular-nums">
+                {toPersianDigits(activeLicensePct)}٪ فعال
+              </span>
+            </div>
+            <div className="flex h-3 w-full overflow-hidden rounded-full bg-amber-100">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-500"
+                style={{ width: `${activeLicensePct}%` }}
+              />
+              <div
+                className="h-full bg-amber-500 transition-all duration-500"
+                style={{ width: `${100 - activeLicensePct}%` }}
+              />
+            </div>
+            <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                فعال: {formatNumberFa(filteredActive)}
+              </span>
+              <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                در حال تمدید: {formatNumberFa(filteredRenewing)}
+              </span>
+            </div>
+          </div>
+
+          {/* Therapeutic Category Bars */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="mb-2 text-xs font-bold text-slate-800">توزیع دسته‌های درمانی</div>
+            <div className="space-y-1.5">
+              {categoryBreakdown.map(({ cat, count }) => (
+                <div key={cat} className="grid grid-cols-12 items-center gap-2 text-[10px]">
+                  <span className="col-span-5 truncate font-medium text-slate-700">{cat}</span>
+                  <div className="col-span-5 h-1.5 overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full bg-blue-800 transition-all duration-500"
+                      style={{ width: `${Math.round((count / maxCatCount) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="col-span-2 text-left font-bold text-slate-900 tabular-nums">
+                    {toPersianDigits(count)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Subsidiary Share */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="mb-2 text-xs font-bold text-slate-800">سهم شرکت‌های تابعه</div>
+            <div className="space-y-2">
+              {companyBreakdown.map(({ company, count }) => {
+                const brand = getCompanyBrand(company.id, db.companies);
+                const pct = Math.round((count / maxCompCount) * 100);
+                return (
+                  <div key={company.id}>
+                    <div className="mb-0.5 flex items-center justify-between text-[10px]">
+                      <span className="truncate font-semibold text-slate-700">
+                        {brand.shortName}
+                      </span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {toPersianDigits(count)} قلم
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${pct}%`,
+                          background: `linear-gradient(90deg, ${brand.primaryColor}, ${brand.accentColor})`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Filters bar */}

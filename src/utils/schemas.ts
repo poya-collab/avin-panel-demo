@@ -85,7 +85,10 @@ export const employeeSchema = z.object({
   phoneExt: z
     .preprocess(normalizedNumericString, z.string())
     .pipe(z.string().min(2, 'داخلی تلفن الزامی است').max(16)),
-  directPhone: z.string().trim().max(24).optional(),
+  directPhone: z.preprocess(
+    (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
+    z.string().trim().max(24).optional(),
+  ),
   linkedinUrl: optionalSafeUrl,
   officeLocation: z.string().trim().max(80).optional(),
   systemRole: userRoleEnum,
@@ -138,7 +141,10 @@ export const profileUpdateSchema = z.object({
   handle: handleSchema,
   bio: z.string().trim().min(4, 'بیوگرافی کوتاه وارد کنید').max(500),
   email: z.string().trim().email('ایمیل معتبر وارد کنید'),
-  directPhone: z.string().trim().max(24).optional(),
+  directPhone: z.preprocess(
+    (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
+    z.string().trim().max(24).optional(),
+  ),
   phoneExt: z
     .preprocess(normalizedNumericString, z.string())
     .pipe(z.string().min(2, 'داخلی تلفن الزامی است').max(16)),
@@ -379,11 +385,7 @@ export const attendanceIntegrationSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  identifier: z
-    .string()
-    .trim()
-    .min(3, 'نام کاربری (@handle) یا ایمیل سازمانی را وارد کنید')
-    .max(120),
+  identifier: z.string().trim().min(3, 'نام کاربری، ایمیل یا شماره تلفن را وارد کنید').max(120),
   password: z.string().min(4, 'رمز عبور حداقل ۴ کاراکتر است'),
 });
 

@@ -11,6 +11,19 @@ export function toEnglishDigits(value: string): string {
     .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)));
 }
 
+/**
+ * Normalizes Persian/Arabic digits, spaces, dashes, and +98 / 0098 prefixes
+ * into canonical local digits (e.g. `09123456789` or `02188771101`).
+ */
+export function normalizePhoneDigits(raw: string): string {
+  const digits = toEnglishDigits(raw).replace(/[\s\-()]/g, '');
+  if (digits.startsWith('+98')) return `0${digits.slice(3)}`;
+  if (digits.startsWith('0098')) return `0${digits.slice(4)}`;
+  if (digits.startsWith('98') && digits.length >= 12) return `0${digits.slice(2)}`;
+  if (digits.length === 10 && digits.startsWith('9')) return `0${digits}`;
+  return digits;
+}
+
 export function formatNumberFa(value: number): string {
   return toPersianDigits(new Intl.NumberFormat('en-US').format(value));
 }

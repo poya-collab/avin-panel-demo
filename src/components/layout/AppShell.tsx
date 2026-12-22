@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bot,
   ChevronDown,
@@ -20,6 +20,7 @@ import {
 import type { Company, CompanyId, Employee, RouteId, UserRole } from '../../types';
 import { getCompanyBrand, GROUP_BRAND } from '../../data/brandConfig';
 import { canAccessDataImport, canCreateCompany, ROLE_LABELS } from '../../utils/permissions';
+import { lockBodyScroll } from '../../utils/bodyScrollLock';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from './BrandLogo';
@@ -129,6 +130,11 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [companiesExpanded, setCompaniesExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    return lockBodyScroll();
+  }, [mobileMenuOpen]);
 
   const activeCompanyLabel =
     activeCompanyId === 'all'

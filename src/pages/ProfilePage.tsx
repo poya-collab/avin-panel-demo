@@ -325,14 +325,15 @@ export function ProfilePage({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  شماره مستقیم
+                  شماره تلفن همراه / تماس مستقیم
                 </label>
                 <input
-                  type="text"
+                  type="tel"
                   dir="ltr"
                   value={directPhone}
                   onChange={(e) => setDirectPhone(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums"
+                  placeholder="0912... یا 021-8877..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
                 />
               </div>
               <div>

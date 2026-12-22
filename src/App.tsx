@@ -56,6 +56,7 @@ export function App() {
   const [chatInitialThreadId, setChatInitialThreadId] = useState<string | null>(null);
   const [chatInitialDraft, setChatInitialDraft] = useState<string | null>(null);
   const [hrDrawerOpen, setHrDrawerOpen] = useState(false);
+  const [orgAnalyticsSignal, setOrgAnalyticsSignal] = useState(0);
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
   const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
@@ -252,6 +253,7 @@ export function App() {
             db={db}
             activeRole={session.role}
             activeCompanyId={activeCompanyId}
+            focusAnalyticsSignal={orgAnalyticsSignal}
             onCompanyChange={handleCompanyChange}
             onOpenCreateCompany={() => setCreateCompanyOpen(true)}
             onOpenEmployeeProfile={setProfileModalEmployeeId}
@@ -300,9 +302,12 @@ export function App() {
         onClose={() => setHrDrawerOpen(false)}
         db={db}
         activeCompanyId={activeCompanyId}
-        onNavigateOrgChart={(companyId, targetRoute) => {
+        onNavigateOrgChart={(companyId, targetRoute, focusAnalytics) => {
           handleCompanyChange(companyId);
           navigate(targetRoute);
+          if (focusAnalytics) {
+            setOrgAnalyticsSignal((n) => n + 1);
+          }
         }}
       />
 

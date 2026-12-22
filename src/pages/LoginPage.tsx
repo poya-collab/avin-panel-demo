@@ -59,7 +59,7 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
                 </span>
                 <h2 className="mt-3 text-xl font-bold text-slate-900">ورود به سامانه</h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  با نام کاربری سازمانی یا ایمیل شرکتی خود وارد شوید.
+                  با نام کاربری، ایمیل شرکتی یا شماره تلفن خود وارد شوید.
                 </p>
               </div>
 
@@ -69,7 +69,7 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
                     htmlFor="login-identifier"
                     className="mb-1.5 block text-xs font-semibold text-slate-700"
                   >
-                    نام کاربری یا ایمیل سازمانی
+                    نام کاربری، ایمیل یا شماره تلفن
                   </label>
                   <div className="relative">
                     <UserRound className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -79,7 +79,7 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
                       dir="ltr"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="a.radmehr یا name@avin-pharma.example"
+                      placeholder="a.radmehr / name@avin-pharma.example / 0912..."
                       className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
                     />
                   </div>

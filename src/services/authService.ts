@@ -1,4 +1,5 @@
 import type { CompanyId, UserRole, UserSession } from '../types';
+import { normalizePhoneDigits, toEnglishDigits } from '../utils/persian';
 import { readStorage, removeStorage, writeStorage } from '../utils/storage';
 import { dataStore } from './dataStore';
 
@@ -24,15 +25,24 @@ export const authService = {
 
   loginWithIdentifier(identifier: string): { session: UserSession | null; error?: string } {
     const db = dataStore.getState();
-    const normalized = identifier.trim().toLowerCase();
+    const normalized = toEnglishDigits(identifier).trim().toLowerCase();
     const handleCandidate = normalized.replace(/^@+/, '');
-    const matched = db.employees.find(
-      (e) => e.email.toLowerCase() === normalized || e.handle.toLowerCase() === handleCandidate,
-    );
+    const phoneCandidate = normalizePhoneDigits(identifier);
+    const isPhoneQuery = /^\+?\d{6,15}$/.test(phoneCandidate);
+
+    const matched = db.employees.find((e) => {
+      if (e.email.toLowerCase() === normalized) return true;
+      if (e.handle.toLowerCase() === handleCandidate) return true;
+      if (isPhoneQuery) {
+        if (e.directPhone && normalizePhoneDigits(e.directPhone) === phoneCandidate) return true;
+        if (normalizePhoneDigits(e.phoneExt) === phoneCandidate) return true;
+      }
+      return false;
+    });
     if (!matched) {
       return {
         session: null,
-        error: 'کاربری با این نام کاربری یا ایمیل سازمانی یافت نشد.',
+        error: 'کاربری با این نام کاربری، ایمیل یا شماره تلفن یافت نشد.',
       };
     }
     const session: UserSession = {

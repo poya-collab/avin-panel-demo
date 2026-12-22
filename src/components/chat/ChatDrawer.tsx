@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FileText, Paperclip, Send, Users, X } from 'lucide-react';
 import type { ChatAttachment, ChatMessage, ChatThread, Employee } from '../../types';
 import { chatService } from '../../services/chatService';
+import { lockBodyScroll } from '../../utils/bodyScrollLock';
 import { generateId, toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 
@@ -63,7 +65,12 @@ export function ChatDrawer({
     }
   }, [isOpen, activeThreadId]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    return lockBodyScroll();
+  }, [isOpen]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const activeThread = threads.find((t) => t.id === activeThreadId) ?? threads[0];
   const threadMessages = messages.filter((m) => m.threadId === activeThread?.id);
@@ -99,9 +106,9 @@ export function ChatDrawer({
     });
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-sm animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -281,6 +288,7 @@ export function ChatDrawer({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

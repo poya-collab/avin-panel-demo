@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   AlarmClock,
+  BarChart3,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -106,6 +107,35 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
     statusFilter === 'all' ? true : r.status === statusFilter,
   );
   const pendingCount = db.attendanceRequests.filter((r) => r.status === 'pending').length;
+
+  // Visual analytics metrics
+  const annualQuota = 26;
+  const sickQuota = 14;
+  const annualUsed = Math.max(0, annualQuota - currentUser.leaveBalanceDays);
+  const sickUsed = Math.max(0, sickQuota - currentUser.sickLeaveBalanceDays);
+  const annualUsedPct = Math.min(100, Math.round((annualUsed / annualQuota) * 100));
+  const sickUsedPct = Math.min(100, Math.round((sickUsed / sickQuota) * 100));
+
+  const maxHours = Math.max(
+    1,
+    summary.expectedHours,
+    summary.workedHours,
+    summary.overtimeHours + 100,
+  );
+  const expectedBarPct = Math.round((summary.expectedHours / maxHours) * 100);
+  const workedBarPct = Math.round((summary.workedHours / maxHours) * 100);
+  const overtimeBarPct = Math.max(
+    8,
+    Math.round((summary.overtimeHours / Math.max(1, summary.expectedHours)) * 100) * 4,
+  );
+
+  const totalWorkDays = 22;
+  const lateDays = Math.min(
+    totalWorkDays,
+    Math.ceil((summary.lateMinutes + summary.earlyLeaveMinutes) / 20),
+  );
+  const onTimeDays = Math.max(0, totalWorkDays - lateDays);
+  const disciplinePct = Math.round((onTimeDays / totalWorkDays) * 100);
 
   const needsTimeRange = reqForm.type === 'مرخصی ساعتی' || reqForm.type === 'اصلاح تردد';
 
@@ -240,6 +270,120 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
             </span>
           </div>
           <p className="mt-0.5 text-[10px] text-slate-400">استحقاقی / استعلاجی باقی‌مانده</p>
+        </div>
+      </section>
+
+      {/* Visual Analytics Section */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5">
+        <div className="mb-3.5 flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-blue-900">
+            <BarChart3 className="h-4 w-4" />
+          </span>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">تحلیل تصویری وضعیت کاری</h2>
+            <p className="text-[11px] text-slate-500">
+              مصرف مرخصی، مقایسه کارکرد و اضافه‌کاری و شاخص انضباط تردد
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {/* Leave usage bars */}
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="text-xs font-bold text-slate-800">مصرف مرخصی سالانه</div>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums">
+                <span className="font-semibold text-slate-700">استحقاقی</span>
+                <span className="font-bold text-blue-900">
+                  {toPersianDigits(annualUsed)} مصرف‌شده / {toPersianDigits(annualQuota)} روز
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-slate-200/70">
+                <div
+                  className="h-full rounded-full bg-blue-900 transition-all duration-500"
+                  style={{ width: `${annualUsedPct}%` }}
+                />
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums">
+                <span className="font-semibold text-slate-700">استعلاجی</span>
+                <span className="font-bold text-emerald-800">
+                  {toPersianDigits(sickUsed)} مصرف‌شده / {toPersianDigits(sickQuota)} روز
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-white ring-1 ring-slate-200/70">
+                <div
+                  className="h-full rounded-full bg-emerald-600 transition-all duration-500"
+                  style={{ width: `${sickUsedPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Worked / Expected / Overtime Bar Chart */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="mb-3 text-xs font-bold text-slate-800">روند کارکرد و اضافه‌کاری</div>
+            <div className="flex h-24 items-end justify-around gap-3 px-2">
+              <div className="flex h-full flex-col items-center justify-end gap-1">
+                <span className="text-[10px] font-bold text-slate-600 tabular-nums">
+                  {toPersianDigits(summary.expectedHours)}
+                </span>
+                <div
+                  className="w-10 rounded-t-lg bg-slate-300 transition-all duration-500"
+                  style={{ height: `${expectedBarPct}%` }}
+                />
+                <span className="text-[10px] font-semibold text-slate-500">موظفی</span>
+              </div>
+              <div className="flex h-full flex-col items-center justify-end gap-1">
+                <span className="text-[10px] font-bold text-blue-900 tabular-nums">
+                  {toPersianDigits(summary.workedHours)}
+                </span>
+                <div
+                  className="w-10 rounded-t-lg bg-blue-900 transition-all duration-500"
+                  style={{ height: `${workedBarPct}%` }}
+                />
+                <span className="text-[10px] font-semibold text-slate-700">کارکرد</span>
+              </div>
+              <div className="flex h-full flex-col items-center justify-end gap-1">
+                <span className="text-[10px] font-bold text-emerald-800 tabular-nums">
+                  {toPersianDigits(summary.overtimeHours)}
+                </span>
+                <div
+                  className="w-10 rounded-t-lg bg-emerald-500 transition-all duration-500"
+                  style={{ height: `${Math.min(100, overtimeBarPct)}%` }}
+                />
+                <span className="text-[10px] font-semibold text-emerald-800">اضافه‌کاری</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Attendance Discipline */}
+          <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <svg viewBox="0 0 80 80" className="h-20 w-20 shrink-0 -rotate-90" aria-hidden="true">
+              <circle cx="40" cy="40" r="32" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+              <circle
+                cx="40"
+                cy="40"
+                r="32"
+                fill="none"
+                stroke="#10b981"
+                strokeWidth="10"
+                strokeDasharray={`${Math.round((disciplinePct / 100) * 201)} 201`}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-800">شاخص انضباط تردد</div>
+              <div className="mt-1 text-2xl font-bold text-emerald-800 tabular-nums">
+                {toPersianDigits(disciplinePct)}٪
+              </div>
+              <div className="mt-1 text-[11px] text-slate-600 tabular-nums">
+                {toPersianDigits(onTimeDays)} روز به‌موقع • {toPersianDigits(lateDays)} روز با
+                تأخیر/تعجیل
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

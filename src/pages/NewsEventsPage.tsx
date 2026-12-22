@@ -72,6 +72,7 @@ const EMPTY_FORM: NewsEventInput = {
 
 export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPageProps) {
   const canManage = hasPermission(activeRole, 'events:manage');
+  const canToggleFeatured = activeRole === 'admin' || activeRole === 'hr';
 
   const [query, setQuery] = useState('');
   const [yearFilter, setYearFilter] = useState<string>('all');
@@ -355,24 +356,40 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
             ? `${companyName(selectedEvent.companyId)} • ${selectedEvent.dateLabel}`
             : undefined
         }
+        maxWidthClass="max-w-4xl"
       >
         {selectedEvent && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <Badge tone="navy">{selectedEvent.eventType}</Badge>
-              <Badge tone="blue">{selectedEvent.pharmaCategory}</Badge>
-              <Badge tone="ice">{selectedEvent.location}</Badge>
+          <div className="grid gap-4 md:grid-cols-12">
+            <div className="space-y-3 md:col-span-8">
+              <div className="flex flex-wrap gap-2">
+                <Badge tone="navy">{selectedEvent.eventType}</Badge>
+                <Badge tone="blue">{selectedEvent.pharmaCategory}</Badge>
+                <Badge tone="ice">{selectedEvent.location}</Badge>
+                {selectedEvent.featured && <Badge tone="amber">بنر صفحه اصلی</Badge>}
+              </div>
+              <p className="text-sm leading-7 text-slate-700">{selectedEvent.content}</p>
             </div>
-            <p className="text-sm leading-7 text-slate-700">{selectedEvent.content}</p>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 p-4 text-xs text-slate-600 tabular-nums">
-              <span>
-                تعداد شرکت‌کنندگان ثبت‌شده:{' '}
-                <strong>{formatNumberFa(selectedEvent.attendeesCount)} نفر</strong>
-              </span>
+            <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 tabular-nums md:col-span-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span>شرکت:</span>
+                  <strong className="text-slate-900">{companyName(selectedEvent.companyId)}</strong>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>تاریخ:</span>
+                  <strong className="text-slate-900">{selectedEvent.dateLabel}</strong>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>حاضرین:</span>
+                  <strong className="text-slate-900">
+                    {formatNumberFa(selectedEvent.attendeesCount)} نفر
+                  </strong>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => onAddToCalendar(selectedEvent)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-white transition hover:bg-blue-900"
               >
                 <CalendarPlus className="h-3.5 w-3.5 text-amber-300" />
                 <span>افزودن به تقویم</span>
@@ -387,10 +404,11 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
         title={editingId ? 'ویرایش خبر / رویداد' : 'افزودن خبر یا رویداد جدید'}
-        subtitle="اعتبارسنجی با Zod پیش از ذخیره‌سازی در لایه سرویس"
+        subtitle="ثبت و مدیریت رویدادها و بنرهای صفحه اصلی"
+        maxWidthClass="max-w-4xl"
       >
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div>
+        <form onSubmit={handleSubmit} className="grid gap-3.5 md:grid-cols-2" noValidate>
+          <div className="md:col-span-2">
             <label className="mb-1 block text-xs font-semibold text-slate-700">عنوان</label>
             <input
               type="text"
@@ -400,7 +418,7 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 md:col-span-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">سال شمسی</label>
               <input
@@ -434,7 +452,7 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 md:col-span-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">نوع رویداد</label>
               <select
@@ -484,40 +502,38 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">محل برگزاری</label>
-              <input
-                type="text"
-                value={form.location}
-                onChange={(e) => setForm({ ...form, location: e.target.value })}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">رنگ بنر</label>
-              <select
-                value={form.bannerTone}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    bannerTone: e.target.value as NewsEventInput['bannerTone'],
-                  })
-                }
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
-              >
-                <option value="navy">سرمه‌ای</option>
-                <option value="ocean">آبی اقیانوسی</option>
-                <option value="sage">سبز ملایم</option>
-                <option value="amber">کهربایی تیره</option>
-              </select>
-            </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">محل برگزاری</label>
+            <input
+              type="text"
+              value={form.location}
+              onChange={(e) => setForm({ ...form, location: e.target.value })}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">رنگ بنر</label>
+            <select
+              value={form.bannerTone}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  bannerTone: e.target.value as NewsEventInput['bannerTone'],
+                })
+              }
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+            >
+              <option value="navy">سرمه‌ای</option>
+              <option value="ocean">آبی اقیانوسی</option>
+              <option value="sage">سبز ملایم</option>
+              <option value="amber">کهربایی تیره</option>
+            </select>
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">خلاصه کوتاه</label>
             <textarea
-              rows={2}
+              rows={3}
               value={form.summary}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
@@ -534,23 +550,40 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
             />
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-            <input
-              type="checkbox"
-              checked={form.featured}
-              onChange={(e) => setForm({ ...form, featured: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300 accent-blue-900"
-            />
-            <span>نمایش در اسلایدر ویژه صفحه اصلی</span>
-          </label>
+          {canToggleFeatured && (
+            <div className="flex items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-2.5 md:col-span-2">
+              <div>
+                <div className="text-xs font-bold text-slate-900">نمایش در بنر صفحه اصلی</div>
+                <div className="text-[11px] text-slate-500">
+                  در اسلایدر ویژه پیشخوان برای مدیران و همکاران نمایش داده می‌شود.
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.featured}
+                aria-label="نمایش در بنر صفحه اصلی"
+                onClick={() => setForm({ ...form, featured: !form.featured })}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition ${
+                  form.featured ? 'bg-blue-900' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition ${
+                    form.featured ? '-translate-x-6' : '-translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
           {formError && (
-            <p className="rounded-xl bg-orange-50 px-3.5 py-2 text-xs font-medium text-orange-800">
+            <p className="rounded-xl bg-orange-50 px-3.5 py-2 text-xs font-medium text-orange-800 md:col-span-2">
               {formError}
             </p>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 md:col-span-2">
             <button
               type="button"
               onClick={() => setFormOpen(false)}

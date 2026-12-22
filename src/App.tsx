@@ -6,6 +6,7 @@ import { CreateCompanyModal } from './components/modals/CreateCompanyModal';
 import { EmployeeProfileModal } from './components/profile/EmployeeProfileModal';
 import { AcademyPage } from './pages/AcademyPage';
 import { AiHubPage } from './pages/AiHubPage';
+import { AttendancePage } from './pages/AttendancePage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ImportCenterPage } from './pages/ImportCenterPage';
 import { LoginPage } from './pages/LoginPage';
@@ -18,7 +19,6 @@ import { authService } from './services/authService';
 import { calendarService } from './services/calendarService';
 import { chatService } from './services/chatService';
 import { dataStore } from './services/dataStore';
-import { hasPermission } from './utils/permissions';
 import type {
   CompanyId,
   DrugType,
@@ -32,12 +32,13 @@ import type {
 const VALID_ROUTES: RouteId[] = [
   'dashboard',
   'portfolio',
-  'news',
   'org-chart',
+  'news',
   'academy',
+  'attendance',
   'messages',
-  'ai-hub',
   'import',
+  'ai-hub',
   'profile',
 ];
 
@@ -93,21 +94,14 @@ export function App() {
     setSession(next);
   };
 
-  const handleExecutiveLogin = () => {
-    const next = authService.loginAsExecutive();
-    setSession(next);
-    navigate('dashboard');
-    showToast('خوش آمدید! وارد پورتال سازمانی گروه دارویی اوین شدید.');
-  };
-
-  const handleEmailLogin = (email: string): string | null => {
-    const result = authService.loginWithEmail(email);
+  const handleLogin = (identifier: string): string | null => {
+    const result = authService.loginWithIdentifier(identifier);
     if (!result.session) {
-      return result.error ?? 'کاربری با این ایمیل سازمانی یافت نشد.';
+      return result.error ?? 'کاربری با این نام کاربری یا ایمیل سازمانی یافت نشد.';
     }
     setSession(result.session);
     navigate('dashboard');
-    showToast('ورود به پورتال با موفقیت انجام شد.');
+    showToast('ورود به پورتال گروه دارویی اوین با موفقیت انجام شد.');
     return null;
   };
 
@@ -124,19 +118,6 @@ export function App() {
     const next = authService.switchRoleView(session, role);
     setSession(next);
     showToast('نمای سطح دسترسی به‌روزرسانی شد.');
-  };
-
-  const handleResetPortal = () => {
-    if (!session || !hasPermission(session.role, 'portal:reset')) {
-      showToast('فقط مدیر سیستم مجاز به بازنشانی داده‌های سامانه است.');
-      return;
-    }
-    const confirmed = window.confirm(
-      'آیا از بازنشانی داده‌های سامانه به وضعیت اولیه مطمئن هستید؟ تمامی تغییرات ذخیره‌شده بازگردانی خواهند شد.',
-    );
-    if (!confirmed) return;
-    dataStore.resetPortalData();
-    showToast('داده‌های سامانه با موفقیت بازنشانی شدند.');
   };
 
   const currentUser = session
@@ -195,8 +176,8 @@ export function App() {
     return (
       <LoginPage
         companies={db.companies}
-        onExecutiveLogin={handleExecutiveLogin}
-        onEmailLogin={handleEmailLogin}
+        drugLicensesCount={db.drugPortfolio.length}
+        onLogin={handleLogin}
       />
     );
   }
@@ -226,7 +207,6 @@ export function App() {
           setChatInitialDraft(null);
           setChatDrawerOpen(true);
         }}
-        onResetPortal={handleResetPortal}
         onLogout={handleLogout}
       >
         {route === 'dashboard' && (
@@ -283,6 +263,14 @@ export function App() {
             db={db}
             currentUserId={currentUser.id}
             actorName={currentUser.fullName}
+            activeRole={session.role}
+            onNotify={showToast}
+          />
+        )}
+        {route === 'attendance' && (
+          <AttendancePage
+            db={db}
+            currentUser={currentUser}
             activeRole={session.role}
             onNotify={showToast}
           />

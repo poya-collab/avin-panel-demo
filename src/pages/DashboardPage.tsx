@@ -30,7 +30,9 @@ import type {
   UserRole,
 } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
+import { calendarService } from '../services/calendarService';
 import { dashboardService } from '../services/dashboardService';
+import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { formatNumberFa, formatTomanFa, toPersianDigits } from '../utils/persian';
 import { JalaliCalendarWidget } from '../components/dashboard/JalaliCalendarWidget';
 import { Avatar } from '../components/ui/Avatar';
@@ -148,6 +150,41 @@ export function DashboardPage({
   const birthdayEmployee = db.employees.find((e) => e.id === 'emp-02') ?? db.employees[0];
   const charityToman = db.challenge.totalPoints * db.challenge.pointsToTomanRate;
   const challengePercent = Math.min(100, Math.round((db.challenge.totalPoints / 5000) * 100));
+
+  const todayKey = formatJalaliKey(getTodayJalali());
+  const todayCalendarEvents = calendarService
+    .getVisibleEvents(db.calendarEvents, currentUserId, activeRole, activeCompanyId, userCompanyIds)
+    .filter((evt) => evt.dateJalali === todayKey);
+
+  const liveNotifications = [
+    ...todayCalendarEvents.slice(0, 2).map((evt) => ({
+      id: `live-cal-${evt.id}`,
+      type: 'milestone' as const,
+      title: `امروز (${toPersianDigits(evt.timeLabel)}): ${evt.title}`,
+      actionLabel: 'تقویم',
+      employeeId: undefined as string | undefined,
+      greetingTemplate: undefined as string | undefined,
+      targetRoute: undefined as RouteId | undefined,
+    })),
+    ...db.notifications.map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      actionLabel: n.type === 'birthday' ? 'تبریک' : n.employeeId ? 'پروفایل' : 'مشاهده',
+      employeeId: n.employeeId,
+      greetingTemplate: n.greetingTemplate,
+      targetRoute: n.targetRoute,
+    })),
+    ...db.sops.slice(0, 2).map((sop) => ({
+      id: `live-sop-${sop.id}`,
+      type: 'milestone' as const,
+      title: `سند به‌روزشده: ${sop.title} (${sop.version})`,
+      actionLabel: 'SOP',
+      employeeId: undefined as string | undefined,
+      greetingTemplate: undefined as string | undefined,
+      targetRoute: 'academy' as RouteId,
+    })),
+  ].slice(0, 7);
 
   const activeScopeLabel =
     activeCompanyId === 'all'
@@ -715,12 +752,12 @@ export function DashboardPage({
                 <h3 className="text-sm font-bold text-slate-900">امروز چه خبره؟</h3>
               </div>
               <Badge tone="amber" className="tabular-nums">
-                {toPersianDigits(db.notifications.length)}
+                {toPersianDigits(liveNotifications.length)}
               </Badge>
             </div>
 
             <div className="space-y-2">
-              {db.notifications.map((notif) => {
+              {liveNotifications.map((notif) => {
                 const iconMap = {
                   birthday: <Cake className="h-3.5 w-3.5 text-amber-600" />,
                   new_hire: <UserPlus className="h-3.5 w-3.5 text-emerald-600" />,
@@ -733,13 +770,15 @@ export function DashboardPage({
                   anniversary: 'bg-sky-50/80 border-sky-100',
                   milestone: 'bg-slate-50 border-slate-100',
                 };
-                const actionLabel =
-                  notif.type === 'birthday' ? 'تبریک' : notif.employeeId ? 'پروفایل' : 'مشاهده';
                 const handleAction = () => {
                   if (notif.type === 'birthday' && notif.employeeId) {
                     onCongratulateBirthday(notif.employeeId, notif.greetingTemplate);
                   } else if (notif.employeeId) {
                     onOpenEmployeeProfile(notif.employeeId);
+                  } else if (notif.actionLabel === 'تقویم') {
+                    document
+                      .getElementById('dashboard-jalali-calendar')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   } else {
                     onNavigate(notif.targetRoute ?? 'academy');
                   }
@@ -760,7 +799,7 @@ export function DashboardPage({
                       onClick={handleAction}
                       className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200/80 transition hover:bg-sky-50"
                     >
-                      {actionLabel}
+                      {notif.actionLabel}
                     </button>
                   </div>
                 );
@@ -807,16 +846,18 @@ export function DashboardPage({
           </section>
 
           {/* In-Place Interactive Jalali Calendar Widget */}
-          <JalaliCalendarWidget
-            events={db.calendarEvents}
-            companies={db.companies}
-            activeCompanyId={activeCompanyId}
-            currentUserId={currentUserId}
-            userCompanyIds={userCompanyIds}
-            activeRole={activeRole}
-            openCreateSignal={openCalendarCreateSignal}
-            onNotify={onNotify}
-          />
+          <div id="dashboard-jalali-calendar">
+            <JalaliCalendarWidget
+              events={db.calendarEvents}
+              companies={db.companies}
+              activeCompanyId={activeCompanyId}
+              currentUserId={currentUserId}
+              userCompanyIds={userCompanyIds}
+              activeRole={activeRole}
+              openCreateSignal={openCalendarCreateSignal}
+              onNotify={onNotify}
+            />
+          </div>
         </div>
       </div>
     </div>

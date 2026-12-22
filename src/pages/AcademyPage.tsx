@@ -1082,89 +1082,92 @@ export function AcademyPage({
             ? `${liveSelectedCourse.departmentTag} • مدرس: ${liveSelectedCourse.instructor}`
             : undefined
         }
+        maxWidthClass="max-w-4xl"
       >
         {liveSelectedCourse && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              {liveSelectedCourse.isMandatory && <Badge tone="amber">الزامی</Badge>}
-              {liveSelectedCourse.isRestricted && <Badge tone="navy">دسترسی محدود</Badge>}
-              <Badge tone="ice">نوع: {liveSelectedCourse.courseType}</Badge>
-              <Badge tone="ice">سطح: {liveSelectedCourse.level}</Badge>
-              <Badge tone="slate" className="tabular-nums">
-                مدت: {formatDurationFa(liveSelectedCourse.durationMinutes)}
-              </Badge>
-              <Badge tone="slate" className="tabular-nums">
-                {formatNumberFa(liveSelectedCourse.viewCount)} بازدید
-              </Badge>
-              {liveSelectedCourse.expiryJalali && (
-                <Badge tone="amber" className="tabular-nums">
-                  انقضا: {toPersianDigits(liveSelectedCourse.expiryJalali)}
+          <div className="grid gap-4 md:grid-cols-12">
+            <div className="space-y-3 md:col-span-7">
+              <div className="flex flex-wrap gap-2">
+                {liveSelectedCourse.isMandatory && <Badge tone="amber">الزامی</Badge>}
+                {liveSelectedCourse.isRestricted && <Badge tone="navy">دسترسی محدود</Badge>}
+                <Badge tone="ice">نوع: {liveSelectedCourse.courseType}</Badge>
+                <Badge tone="ice">سطح: {liveSelectedCourse.level}</Badge>
+                <Badge tone="slate" className="tabular-nums">
+                  مدت: {formatDurationFa(liveSelectedCourse.durationMinutes)}
                 </Badge>
+                <Badge tone="slate" className="tabular-nums">
+                  {formatNumberFa(liveSelectedCourse.viewCount)} بازدید
+                </Badge>
+                {liveSelectedCourse.expiryJalali && (
+                  <Badge tone="amber" className="tabular-nums">
+                    انقضا: {toPersianDigits(liveSelectedCourse.expiryJalali)}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm leading-7 text-slate-700">{liveSelectedCourse.description}</p>
+              {liveSelectedCourse.prerequisites && (
+                <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                  <strong className="text-slate-800">پیش‌نیازها: </strong>
+                  {liveSelectedCourse.prerequisites}
+                </div>
               )}
             </div>
-            <p className="text-sm leading-7 text-slate-700">{liveSelectedCourse.description}</p>
-            {liveSelectedCourse.prerequisites && (
-              <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-                <strong className="text-slate-800">پیش‌نیازها: </strong>
-                {liveSelectedCourse.prerequisites}
-              </div>
-            )}
-            {liveSelectedCourse.videoUrl && (
-              <button
-                type="button"
-                onClick={() =>
-                  setVideoPreview({
-                    title: liveSelectedCourse.title,
-                    url: liveSelectedCourse.videoUrl ?? '',
-                  })
-                }
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-900 px-4 py-3 text-xs font-bold text-white hover:bg-blue-800"
-              >
-                <PlayCircle className="h-4 w-4 text-amber-300" />
-                پخش ویدیو / مشاهده محتوای آموزشی در همین صفحه
-              </button>
-            )}
-            {liveSelectedCourse.attachments.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-800">فایل‌های پیوست دوره</div>
-                <div className="space-y-1.5">
+            <div className="space-y-3 md:col-span-5">
+              {liveSelectedCourse.videoUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVideoPreview({
+                      title: liveSelectedCourse.title,
+                      url: liveSelectedCourse.videoUrl ?? '',
+                    })
+                  }
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-900 px-4 py-3 text-xs font-bold text-white hover:bg-blue-800"
+                >
+                  <PlayCircle className="h-4 w-4 text-amber-300" />
+                  پخش ویدیو در همین صفحه
+                </button>
+              )}
+              {liveSelectedCourse.attachments.length > 0 && (
+                <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-white p-3">
+                  <div className="text-xs font-bold text-slate-800">فایل‌های پیوست دوره</div>
                   {liveSelectedCourse.attachments.map((file) => (
                     <button
                       key={file.id}
                       type="button"
                       onClick={() => fileStorageService.downloadFile(file)}
-                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 hover:bg-sky-50"
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-800 hover:bg-sky-50"
                     >
                       <span className="truncate font-semibold">{file.name}</span>
                       <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-blue-900">
                         <Download className="h-3.5 w-3.5" />
-                        دانلود ({file.sizeLabel})
+                        دانلود
                       </span>
                     </button>
                   ))}
                 </div>
+              )}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="mb-2 text-xs text-slate-600">وضعیت مطالعه شما برای این دوره:</div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    academyService.toggleCourseCompleted(liveSelectedCourse.id, currentUserId)
+                  }
+                  className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                    liveSelectedCourse.completedByUserIds.includes(currentUserId)
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-slate-900 text-white hover:bg-blue-900'
+                  }`}
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  <span>
+                    {liveSelectedCourse.completedByUserIds.includes(currentUserId)
+                      ? 'دیده شده / تکمیل‌شده'
+                      : 'علامت‌گذاری به‌عنوان دیده شده'}
+                  </span>
+                </button>
               </div>
-            )}
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="text-xs text-slate-600">وضعیت مطالعه شما برای این دوره:</div>
-              <button
-                type="button"
-                onClick={() =>
-                  academyService.toggleCourseCompleted(liveSelectedCourse.id, currentUserId)
-                }
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                  liveSelectedCourse.completedByUserIds.includes(currentUserId)
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'bg-slate-900 text-white hover:bg-blue-900'
-                }`}
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                <span>
-                  {liveSelectedCourse.completedByUserIds.includes(currentUserId)
-                    ? 'دیده شده / تکمیل‌شده'
-                    : 'علامت‌گذاری به‌عنوان دیده شده'}
-                </span>
-              </button>
             </div>
           </div>
         )}
@@ -1175,7 +1178,7 @@ export function AcademyPage({
         isOpen={courseModalOpen}
         onClose={() => setCourseModalOpen(false)}
         title={editingCourseId ? 'ویرایش دوره آموزشی' : 'افزودن دوره جدید'}
-        maxWidthClass="max-w-2xl"
+        maxWidthClass="max-w-4xl"
       >
         <form onSubmit={handleCourseSubmit} className="space-y-4" noValidate>
           <div>
@@ -1541,16 +1544,17 @@ export function AcademyPage({
             ? `${editingCandidate.targetRole} • ${editingCandidate.departmentName}`
             : undefined
         }
-        maxWidthClass="max-w-3xl"
+        maxWidthClass="max-w-4xl"
       >
         {editingCandidate && (
-          <div className="space-y-5">
-            {/* Contact & Profile Summary */}
-            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
-              <div className="space-y-1.5 text-xs text-slate-700">
+          <div className="grid gap-4 lg:grid-cols-12">
+            {/* Left Column: Contact, Resume, History */}
+            <div className="space-y-3.5 lg:col-span-5">
+              {/* Contact & Profile Summary */}
+              <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs text-slate-700">
                 <div className="flex items-center gap-2">
                   <Mail className="h-3.5 w-3.5 text-blue-900" />
-                  <span dir="ltr" className="font-mono">
+                  <span dir="ltr" className="truncate font-mono">
                     {editingCandidate.email}
                   </span>
                 </div>
@@ -1558,7 +1562,31 @@ export function AcademyPage({
                   <Phone className="h-3.5 w-3.5 text-emerald-700" />
                   <span dir="ltr">{editingCandidate.phone}</span>
                 </div>
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-3 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600 tabular-nums">
+                  <span>
+                    تحصیلات:{' '}
+                    <strong className="text-slate-900">{editingCandidate.education}</strong>
+                  </span>
+                  <span>
+                    سابقه:{' '}
+                    <strong className="text-slate-900">
+                      {toPersianDigits(editingCandidate.experienceYears)} سال
+                    </strong>
+                  </span>
+                </div>
+                {editingCandidate.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {editingCandidate.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
                   {editingCandidate.linkedinUrl &&
                     isSafeExternalUrl(editingCandidate.linkedinUrl) && (
                       <a
@@ -1585,232 +1613,212 @@ export function AcademyPage({
                     )}
                 </div>
               </div>
-              <div className="space-y-2 text-xs text-slate-600 tabular-nums">
-                <div>
-                  تحصیلات: <strong className="text-slate-900">{editingCandidate.education}</strong>
-                </div>
-                <div>
-                  سابقه کاری:{' '}
-                  <strong className="text-slate-900">
-                    {toPersianDigits(editingCandidate.experienceYears)} سال
-                  </strong>
-                </div>
-                {editingCandidate.skills.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-0.5">
-                    {editingCandidate.skills.map((skill) => (
-                      <span
-                        key={skill}
-                        className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200"
+
+              {/* Resume PDF Upload / Preview / Download */}
+              <FileUploadZone
+                label="فایل رزومه متقاضی (PDF / DOCX)"
+                accept=".pdf,.doc,.docx"
+                category="resume"
+                files={editingCandidate.resumeFile ? [editingCandidate.resumeFile] : []}
+                onAddFile={(file) => {
+                  academyService.attachCandidateResume(editingCandidate.id, file);
+                  onNotify('فایل رزومه متقاضی پیوست شد.');
+                }}
+                compact
+              />
+
+              {/* Audit History Timeline */}
+              {editingCandidate.statusHistory.length > 0 && (
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-bold text-slate-800">تاریخچه تغییرات وضعیت</h4>
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-2.5">
+                    {[...editingCandidate.statusHistory].reverse().map((h) => (
+                      <div
+                        key={h.id}
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white px-2.5 py-2 text-[11px] ring-1 ring-slate-100"
                       >
-                        {skill}
-                      </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-slate-900">
+                            {CANDIDATE_STATUS_META[h.status].label}
+                          </span>{' '}
+                          <span className="text-slate-500">توسط {h.changedBy}</span>
+                          <p className="mt-0.5 text-slate-600">{h.note}</p>
+                        </div>
+                        <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
+                          {h.changedAt}
+                        </span>
+                      </div>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
-            {/* Resume PDF Upload / Preview / Download */}
-            <FileUploadZone
-              label="فایل رزومه متقاضی (PDF / DOCX)"
-              accept=".pdf,.doc,.docx"
-              category="resume"
-              files={editingCandidate.resumeFile ? [editingCandidate.resumeFile] : []}
-              onAddFile={(file) => {
-                academyService.attachCandidateResume(editingCandidate.id, file);
-                onNotify('فایل رزومه متقاضی پیوست شد.');
-              }}
-              compact
-            />
-
-            {/* Status, Rating & Tags */}
-            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-              <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-700">
-                  وضعیت متقاضی
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map((st) => {
-                    const meta = CANDIDATE_STATUS_META[st];
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setCandStatusDraft(st)}
-                        className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition ${
-                          candStatusDraft === st
-                            ? `${meta.badgeClass} ring-2 ring-slate-900/10`
-                            : 'border-slate-200 bg-white text-slate-600'
-                        }`}
-                      >
-                        <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                        {meta.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            {/* Right Column: Evaluation & Interview Scheduler */}
+            <div className="space-y-3.5 lg:col-span-7">
+              {/* Status, Rating & Tags */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    امتیاز ارزیابی ({toPersianDigits(candRatingDraft)} از ۵)
+                    وضعیت متقاضی
                   </label>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setCandRatingDraft(n)}
-                        className="rounded-lg p-1 hover:bg-amber-50"
-                        aria-label={`امتیاز ${n}`}
-                      >
-                        <Star
-                          className={`h-5 w-5 ${
-                            n <= candRatingDraft
-                              ? 'fill-amber-400 text-amber-400'
-                              : 'text-slate-300'
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-slate-700">
-                    <Tag className="h-3.5 w-3.5" />
-                    برچسب‌ها
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {CANDIDATE_TAGS.map((tag) => {
-                      const active = candTagsDraft.includes(tag);
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map((st) => {
+                      const meta = CANDIDATE_STATUS_META[st];
                       return (
                         <button
-                          key={tag}
+                          key={st}
                           type="button"
-                          onClick={() => toggleCandidateTag(tag)}
-                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                            active
-                              ? 'border-blue-900 bg-blue-900 text-white'
-                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          onClick={() => setCandStatusDraft(st)}
+                          className={`flex items-center justify-center gap-1.5 rounded-xl border py-2 text-xs font-bold transition ${
+                            candStatusDraft === st
+                              ? `${meta.badgeClass} ring-2 ring-slate-900/10`
+                              : 'border-slate-200 bg-white text-slate-600'
                           }`}
                         >
-                          {tag}
+                          <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                          {meta.label}
                         </button>
                       );
                     })}
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      امتیاز ({toPersianDigits(candRatingDraft)} از ۵)
+                    </label>
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setCandRatingDraft(n)}
+                          className="rounded-lg p-1 hover:bg-amber-50"
+                          aria-label={`امتیاز ${n}`}
+                        >
+                          <Star
+                            className={`h-4 w-4 ${
+                              n <= candRatingDraft
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-300'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                      <Tag className="h-3.5 w-3.5" />
+                      برچسب‌ها
+                    </label>
+                    <div className="flex flex-wrap gap-1">
+                      {CANDIDATE_TAGS.map((tag) => {
+                        const active = candTagsDraft.includes(tag);
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            onClick={() => toggleCandidateTag(tag)}
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                              active
+                                ? 'border-blue-900 bg-blue-900 text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    یادداشت ارزیابی جدید
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={candNotesDraft}
+                    onChange={(e) => setCandNotesDraft(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs leading-5 outline-none focus:border-blue-900 focus:bg-white"
+                  />
+                </div>
+
+                {candError && (
+                  <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-800">
+                    {candError}
+                  </p>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCandidateSave}
+                    className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+                  >
+                    ذخیره ارزیابی و ثبت در تاریخچه
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  یادداشت ارزیابی جدید
-                </label>
-                <textarea
-                  rows={3}
-                  value={candNotesDraft}
-                  onChange={(e) => setCandNotesDraft(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 outline-none focus:border-blue-900 focus:bg-white"
-                />
-              </div>
-
-              {candError && (
-                <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
-                  {candError}
-                </p>
-              )}
-
-              <div className="flex justify-end">
+              {/* Schedule Interview into Dashboard Jalali Calendar */}
+              <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                    <CalendarPlus className="h-4 w-4 text-blue-900" />
+                    زمان‌بندی مصاحبه (ثبت مستقیم در تقویم)
+                  </h4>
+                  {editingCandidate.scheduledInterviewDate && (
+                    <Badge tone="sage" className="tabular-nums">
+                      زمان فعلی: {toPersianDigits(editingCandidate.scheduledInterviewDate)}
+                    </Badge>
+                  )}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={interviewDate}
+                    onChange={(e) => setInterviewDate(e.target.value)}
+                    placeholder="1405-10-05"
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                  />
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={interviewTime}
+                    onChange={(e) => setInterviewTime(e.target.value)}
+                    placeholder="10:30"
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                  />
+                  <input
+                    type="text"
+                    value={interviewLocation}
+                    onChange={(e) => setInterviewLocation(e.target.value)}
+                    placeholder="محل یا لینک جلسه"
+                    className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                  />
+                </div>
+                {interviewError && (
+                  <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
+                    {interviewError}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={handleCandidateSave}
-                  className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+                  onClick={handleScheduleInterview}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
                 >
-                  ذخیره ارزیابی و ثبت در تاریخچه
+                  <CalendarPlus className="h-3.5 w-3.5" />
+                  افزودن جلسه مصاحبه به تقویم
                 </button>
               </div>
             </div>
-
-            {/* Schedule Interview into Dashboard Jalali Calendar */}
-            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
-                  <CalendarPlus className="h-4 w-4 text-blue-900" />
-                  زمان‌بندی جلسه مصاحبه (ثبت مستقیم در تقویم پیشخوان)
-                </h4>
-                {editingCandidate.scheduledInterviewDate && (
-                  <Badge tone="sage" className="tabular-nums">
-                    زمان فعلی: {toPersianDigits(editingCandidate.scheduledInterviewDate)}
-                  </Badge>
-                )}
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-3">
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={interviewDate}
-                  onChange={(e) => setInterviewDate(e.target.value)}
-                  placeholder="1405-10-05"
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
-                />
-                <input
-                  type="text"
-                  dir="ltr"
-                  value={interviewTime}
-                  onChange={(e) => setInterviewTime(e.target.value)}
-                  placeholder="10:30"
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
-                />
-                <input
-                  type="text"
-                  value={interviewLocation}
-                  onChange={(e) => setInterviewLocation(e.target.value)}
-                  placeholder="محل یا لینک جلسه"
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                />
-              </div>
-              {interviewError && (
-                <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
-                  {interviewError}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={handleScheduleInterview}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
-              >
-                <CalendarPlus className="h-3.5 w-3.5" />
-                افزودن جلسه مصاحبه به تقویم
-              </button>
-            </div>
-
-            {/* Audit History Timeline */}
-            {editingCandidate.statusHistory.length > 0 && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold text-slate-800">تاریخچه تغییرات وضعیت</h4>
-                <div className="max-h-40 space-y-2 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
-                  {[...editingCandidate.statusHistory].reverse().map((h) => (
-                    <div
-                      key={h.id}
-                      className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[11px] ring-1 ring-slate-100"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="font-bold text-slate-900">
-                          {CANDIDATE_STATUS_META[h.status].label}
-                        </span>{' '}
-                        <span className="text-slate-500">توسط {h.changedBy}</span>
-                        <p className="mt-0.5 text-slate-600">{h.note}</p>
-                      </div>
-                      <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
-                        {h.changedAt}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         )}
       </Modal>

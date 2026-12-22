@@ -15,6 +15,7 @@ import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
 import { SubsidiaryIcon } from '../components/layout/SubsidiaryIcon';
 import { Badge } from '../components/ui/Badge';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 
@@ -51,6 +52,7 @@ export function PortfolioPage({
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DrugRecord | null>(null);
   const [formError, setFormError] = useState('');
   const [form, setForm] = useState<DrugRecordInput>({
     nameFa: '',
@@ -154,13 +156,18 @@ export function PortfolioPage({
   };
 
   const handleDelete = (d: DrugRecord) => {
-    if (!window.confirm(`آیا از حذف «${d.nameFa}» از سبد دارویی مطمئن هستید؟`)) return;
+    setDeleteTarget(d);
+  };
+
+  const confirmDeleteDrug = () => {
+    if (!deleteTarget) return;
     try {
-      portfolioService.deleteDrug(d.id, activeRole);
+      portfolioService.deleteDrug(deleteTarget.id, activeRole);
       onNotify('محصول از سبد دارویی حذف شد.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'خطا در حذف محصول');
     }
+    setDeleteTarget(null);
   };
 
   return (
@@ -629,6 +636,15 @@ export function PortfolioPage({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="حذف محصول دارویی"
+        message={`آیا از حذف «${deleteTarget?.nameFa ?? ''}» از سبد دارویی مطمئن هستید؟`}
+        confirmLabel="حذف محصول"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteDrug}
+      />
     </div>
   );
 }

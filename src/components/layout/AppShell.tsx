@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import {
   Bot,
+  ChevronDown,
+  Clock,
   FileSpreadsheet,
   GraduationCap,
   Home,
@@ -11,19 +13,13 @@ import {
   Newspaper,
   Pill,
   Plus,
-  RotateCcw,
   ShieldCheck,
   User,
   X,
 } from 'lucide-react';
 import type { Company, CompanyId, Employee, RouteId, UserRole } from '../../types';
 import { getCompanyBrand, GROUP_BRAND } from '../../data/brandConfig';
-import {
-  canAccessDataImport,
-  canCreateCompany,
-  hasPermission,
-  ROLE_LABELS,
-} from '../../utils/permissions';
+import { canAccessDataImport, canCreateCompany, ROLE_LABELS } from '../../utils/permissions';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from './BrandLogo';
@@ -41,7 +37,6 @@ interface AppShellProps {
   onRoleChange: (role: UserRole) => void;
   unreadChatCount: number;
   onOpenChatDrawer: () => void;
-  onResetPortal: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -57,8 +52,9 @@ const NAV_ITEMS: Array<{
   { id: 'org-chart', label: 'چارت سازمانی', shortLabel: 'چارت', icon: Network },
   { id: 'news', label: 'اخبار و رویدادها', shortLabel: 'رویدادها', icon: Newspaper },
   { id: 'academy', label: 'آکادمی، SOP و رزومه', shortLabel: 'آکادمی', icon: GraduationCap },
-  { id: 'import', label: 'ورود اطلاعات', shortLabel: 'Import', icon: FileSpreadsheet },
+  { id: 'attendance', label: 'تردد و مرخصی', shortLabel: 'تردد', icon: Clock },
   { id: 'messages', label: 'پیام‌ها و گفتگو', shortLabel: 'چت', icon: MessageSquare },
+  { id: 'import', label: 'ورود و خروجی اطلاعات', shortLabel: 'داده‌ها', icon: FileSpreadsheet },
   { id: 'ai-hub', label: 'هوش مصنوعی اوین', shortLabel: 'AI', icon: Bot },
   { id: 'profile', label: 'پروفایل من', shortLabel: 'پروفایل', icon: User },
 ];
@@ -89,10 +85,15 @@ const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitl
     shortTitle: 'آکادمی و SOP',
     subtitle: 'آموزش‌ها، مستندات کنترل‌شده و جذب',
   },
+  attendance: {
+    title: 'تردد، مرخصی و مأموریت',
+    shortTitle: 'تردد و مرخصی',
+    subtitle: 'کارکرد ماهانه، ثبت درخواست‌ها و کارتابل تأیید',
+  },
   import: {
-    title: 'مرکز ورود اطلاعات (Excel / CSV)',
-    shortTitle: 'ورود اطلاعات',
-    subtitle: 'واردسازی گروهی، نگاشت ستون‌ها و اعتبارسنجی خودکار',
+    title: 'مرکز ورود و خروجی اطلاعات (Excel / CSV)',
+    shortTitle: 'ورود/خروجی',
+    subtitle: 'واردسازی گروهی، نگاشت ستون‌ها و خروجی اکسل',
   },
   messages: {
     title: 'پیام‌رسان داخلی سازمان',
@@ -123,11 +124,16 @@ export function AppShell({
   onRoleChange,
   unreadChatCount,
   onOpenChatDrawer,
-  onResetPortal,
   onLogout,
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [companiesExpanded, setCompaniesExpanded] = useState(false);
+
+  const activeCompanyLabel =
+    activeCompanyId === 'all'
+      ? 'همه شرکت‌ها'
+      : getCompanyBrand(activeCompanyId, companies).shortName;
 
   const handleNav = (route: RouteId) => {
     onNavigate(route);
@@ -148,57 +154,75 @@ export function AppShell({
         </button>
       </div>
 
-      {/* Interactive Global Subsidiary Switcher */}
-      <div className="border-b border-white/10 px-3 py-3">
-        <p className="mb-2 px-1 text-[10px] font-semibold tracking-wider text-slate-400">
-          فیلتر سراسری شرکت تابعه
-        </p>
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => onCompanyChange('all')}
-            className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
-              activeCompanyId === 'all'
-                ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
-                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+      {/* Collapsible Global Subsidiary Switcher */}
+      <div className="border-b border-white/10 px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => setCompaniesExpanded((v) => !v)}
+          aria-expanded={companiesExpanded}
+          className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-right transition hover:bg-white/5"
+        >
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
+              فیلتر سراسری شرکت تابعه
+            </p>
+            <p className="truncate text-[11px] font-bold text-sky-200">{activeCompanyLabel}</p>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+              companiesExpanded ? 'rotate-180' : ''
             }`}
-          >
-            <SubsidiaryIcon iconKey={GROUP_BRAND.iconKey} className="h-3.5 w-3.5" />
-            <span className="truncate">همه شرکت‌ها (هلدینگ)</span>
-          </button>
-          {companies.map((c) => {
-            const brand = getCompanyBrand(c.id, companies);
-            const active = activeCompanyId === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onCompanyChange(c.id)}
-                className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                  active
-                    ? 'bg-white/15 text-white ring-1 ring-white/25'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <SubsidiaryIcon iconKey={brand.iconKey} className="h-3.5 w-3.5" />
-                <span className="truncate">{brand.nameFa}</span>
-              </button>
-            );
-          })}
-          {canCreateCompany(activeRole) && (
+          />
+        </button>
+
+        {companiesExpanded && (
+          <div className="mt-2 space-y-1">
             <button
               type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenCreateCompany();
-              }}
-              className="mt-1 flex w-full items-center gap-1.5 rounded-xl border border-dashed border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 transition hover:bg-white/10"
+              onClick={() => onCompanyChange('all')}
+              className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                activeCompanyId === 'all'
+                  ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
             >
-              <Plus className="h-3.5 w-3.5" />
-              <span>شرکت جدید</span>
+              <SubsidiaryIcon iconKey={GROUP_BRAND.iconKey} className="h-3.5 w-3.5" />
+              <span className="truncate">همه شرکت‌ها (هلدینگ)</span>
             </button>
-          )}
-        </div>
+            {companies.map((c) => {
+              const brand = getCompanyBrand(c.id, companies);
+              const active = activeCompanyId === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onCompanyChange(c.id)}
+                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'bg-white/15 text-white ring-1 ring-white/25'
+                      : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <SubsidiaryIcon iconKey={brand.iconKey} className="h-3.5 w-3.5" />
+                  <span className="truncate">{brand.nameFa}</span>
+                </button>
+              );
+            })}
+            {canCreateCompany(activeRole) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenCreateCompany();
+                }}
+                className="mt-1 flex w-full items-center gap-1.5 rounded-xl border border-dashed border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 transition hover:bg-white/10"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>شرکت جدید</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Navigation */}
@@ -265,20 +289,7 @@ export function AppShell({
       </div>
 
       {/* Footer actions */}
-      <div className="space-y-1.5 border-t border-white/10 p-3">
-        {hasPermission(activeRole, 'portal:reset') && (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onResetPortal();
-            }}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-amber-300"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>بازنشانی داده‌های سامانه</span>
-          </button>
-        )}
+      <div className="border-t border-white/10 p-3">
         <button
           type="button"
           onClick={onLogout}
@@ -348,7 +359,7 @@ export function AppShell({
                 value={activeCompanyId}
                 onChange={(e) => onCompanyChange(e.target.value as CompanyId | 'all')}
                 aria-label="تغییر شرکت تابعه فعال"
-                className="hidden h-9 max-w-[165px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 outline-none transition hover:border-sky-300 focus:border-blue-900 md:block"
+                className="h-9 max-w-[116px] rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-800 outline-none transition hover:border-sky-300 focus:border-blue-900 sm:max-w-[165px] sm:px-2.5"
               >
                 <option value="all">همه شرکت‌ها (هلدینگ)</option>
                 {companies.map((c) => (

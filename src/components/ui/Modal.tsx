@@ -15,7 +15,7 @@ export function Modal({
   onClose,
   title,
   subtitle,
-  maxWidthClass = 'max-w-2xl',
+  maxWidthClass = 'max-w-3xl',
   children,
 }: ModalProps) {
   useEffect(() => {
@@ -41,21 +41,21 @@ export function Modal({
         className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl animate-fade-up ${maxWidthClass}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/95 px-5 py-3.5 backdrop-blur-xs">
           <div className="min-w-0">
-            <h3 className="truncate text-lg font-bold text-slate-900">{title}</h3>
+            <h3 className="truncate text-base font-bold text-slate-900 sm:text-lg">{title}</h3>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
             aria-label="بستن"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-6 py-5">{children}</div>
+        <div className="overflow-y-auto px-5 py-4">{children}</div>
       </div>
     </div>
   );

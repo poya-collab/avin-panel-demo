@@ -1,11 +1,16 @@
 import type {
+  AttendanceRequest,
   Candidate,
   CandidateTag,
   Company,
   Course,
   CourseType,
+  EducationLevel,
   Employee,
+  Gender,
   KnowledgeDocument,
+  MaritalStatus,
+  MonthlyAttendanceSummary,
   SopDocument,
 } from '../types';
 import { formatTodayIso } from '../utils/persian';
@@ -221,6 +226,9 @@ export function enrichEmployees(
     Omit<
       Employee,
       | 'handle'
+      | 'educationLevel'
+      | 'gender'
+      | 'maritalStatus'
       | 'skills'
       | 'languages'
       | 'officeLocation'
@@ -228,18 +236,110 @@ export function enrichEmployees(
       | 'roleHistory'
       | 'personalDocuments'
       | 'leaveBalanceDays'
+      | 'sickLeaveBalanceDays'
       | 'notificationPrefs'
     >
   >,
 ): Employee[] {
+  const demographicsMap: Record<
+    string,
+    {
+      educationLevel: EducationLevel;
+      gender: Gender;
+      maritalStatus: MaritalStatus;
+      sickLeaveBalanceDays: number;
+    }
+  > = {
+    'emp-01': {
+      educationLevel: 'دکتری/تخصصی',
+      gender: 'مرد',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 10,
+    },
+    'emp-02': {
+      educationLevel: 'کارشناسی ارشد',
+      gender: 'زن',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 8,
+    },
+    'emp-03': {
+      educationLevel: 'دکتری/تخصصی',
+      gender: 'زن',
+      maritalStatus: 'مجرد',
+      sickLeaveBalanceDays: 11,
+    },
+    'emp-04': {
+      educationLevel: 'کارشناسی ارشد',
+      gender: 'مرد',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 7,
+    },
+    'emp-05': {
+      educationLevel: 'کارشناسی ارشد',
+      gender: 'مرد',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 9,
+    },
+    'emp-06': {
+      educationLevel: 'کارشناسی ارشد',
+      gender: 'زن',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 12,
+    },
+    'emp-07': {
+      educationLevel: 'کارشناسی',
+      gender: 'مرد',
+      maritalStatus: 'مجرد',
+      sickLeaveBalanceDays: 10,
+    },
+    'emp-08': {
+      educationLevel: 'کارشناسی',
+      gender: 'زن',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 8,
+    },
+    'emp-09': {
+      educationLevel: 'کارشناسی',
+      gender: 'زن',
+      maritalStatus: 'مجرد',
+      sickLeaveBalanceDays: 9,
+    },
+    'emp-10': {
+      educationLevel: 'کارشناسی ارشد',
+      gender: 'مرد',
+      maritalStatus: 'مجرد',
+      sickLeaveBalanceDays: 10,
+    },
+    'emp-11': {
+      educationLevel: 'دیپلم',
+      gender: 'مرد',
+      maritalStatus: 'متأهل',
+      sickLeaveBalanceDays: 6,
+    },
+    'emp-12': {
+      educationLevel: 'کارشناسی',
+      gender: 'زن',
+      maritalStatus: 'مجرد',
+      sickLeaveBalanceDays: 11,
+    },
+  };
   return base.map((e, idx) => {
     const extra = EMPLOYEE_EXTRAS[e.id] ?? {};
+    const demo = demographicsMap[e.id] ?? {
+      educationLevel: 'کارشناسی' as const,
+      gender: idx % 2 === 0 ? ('مرد' as const) : ('زن' as const),
+      maritalStatus: idx % 3 === 0 ? ('مجرد' as const) : ('متأهل' as const),
+      sickLeaveBalanceDays: 9,
+    };
     const emailPrefix = e.email.split('@')[0] ?? `user${idx + 1}`;
     return {
       ...e,
       email: e.email,
       handle: extra.handle ?? emailPrefix,
       avatarStyle: extra.avatarStyle ?? idx % 6,
+      educationLevel: demo.educationLevel,
+      gender: demo.gender,
+      maritalStatus: demo.maritalStatus,
       directPhone: extra.directPhone ?? `۰۲۱-۸۸۷۷۱${100 + idx}`,
       linkedinUrl: extra.linkedinUrl,
       skills: extra.skills ?? ['تخصص صنعت دارو', 'همکاری تیمی'],
@@ -261,6 +361,7 @@ export function enrichEmployees(
         },
       ],
       leaveBalanceDays: extra.leaveBalanceDays ?? 18,
+      sickLeaveBalanceDays: demo.sickLeaveBalanceDays,
       notificationPrefs: {
         birthdayAlerts: true,
         courseReminders: true,
@@ -425,6 +526,182 @@ export function createSeedKnowledgeDocs(): KnowledgeDocument[] {
       uploadDate: '2026-11-25',
       status: 'آماده',
       enabledAssistantIds: ['ai-hr', 'ai-qa'],
+    },
+  ];
+}
+
+export function createSeedAttendanceRequests(): AttendanceRequest[] {
+  return [
+    {
+      id: 'att-01',
+      employeeId: 'emp-02',
+      employeeName: 'سارا کاظمی',
+      companyId: 'avin-darou',
+      type: 'مرخصی روزانه',
+      startDateJalali: '1405-10-08',
+      endDateJalali: '1405-10-09',
+      reason: 'مرخصی شخصی پایان هفته با هماهنگی واحد تضمین کیفیت',
+      status: 'pending',
+      createdAt: '۱۴۰۵/۱۰/۰۱',
+    },
+    {
+      id: 'att-02',
+      employeeId: 'emp-03',
+      employeeName: 'نازنین فرهادی',
+      companyId: 'donya-darou-sepehr',
+      type: 'مأموریت',
+      startDateJalali: '1405-10-04',
+      endDateJalali: '1405-10-05',
+      reason: 'حضور در جلسه بررسی پرونده ثبت دارویی در سازمان غذا و دارو',
+      status: 'approved',
+      reviewerName: 'دکتر آرش رادمهر',
+      reviewedAt: '۱۴۰۵/۱۰/۰۱',
+      createdAt: '۱۴۰۵/۰۹/۲۹',
+    },
+    {
+      id: 'att-03',
+      employeeId: 'emp-07',
+      employeeName: 'پویا رضوانی',
+      companyId: 'avin-darou',
+      type: 'اصلاح تردد',
+      startDateJalali: '1405-09-30',
+      endDateJalali: '1405-09-30',
+      startTime: '08:25',
+      endTime: '17:15',
+      reason: 'عدم ثبت اثرانگشت هنگام خروج به‌دلیل شرکت در جلسه نمایشگاه',
+      status: 'pending',
+      createdAt: '۱۴۰۵/۱۰/۰۱',
+    },
+    {
+      id: 'att-04',
+      employeeId: 'emp-09',
+      employeeName: 'نگار سلیمانی',
+      companyId: 'darou-darman-pars',
+      type: 'مرخصی ساعتی',
+      startDateJalali: '1405-10-02',
+      endDateJalali: '1405-10-02',
+      startTime: '10:00',
+      endTime: '12:30',
+      reason: 'امور بانکی و اداری شخصی',
+      status: 'approved',
+      reviewerName: 'الهام نوری',
+      reviewedAt: '۱۴۰۵/۰۹/۳۰',
+      createdAt: '۱۴۰۵/۰۹/۲۹',
+    },
+    {
+      id: 'att-05',
+      employeeId: 'emp-10',
+      employeeName: 'کیان بهرامی',
+      companyId: 'darou-darman-pars',
+      type: 'مرخصی روزانه',
+      startDateJalali: '1405-10-03',
+      endDateJalali: '1405-10-04',
+      reason: 'سفر خانوادگی بدون تحویل کارتابل فوریت‌ها',
+      status: 'rejected',
+      reviewerName: 'الهام نوری',
+      reviewedAt: '۱۴۰۵/۰۹/۳۰',
+      createdAt: '۱۴۰۵/۰۹/۲۸',
+    },
+  ];
+}
+
+export function createSeedAttendanceSummaries(): MonthlyAttendanceSummary[] {
+  return [
+    {
+      employeeId: 'emp-01',
+      workedHours: 168,
+      expectedHours: 160,
+      overtimeHours: 14,
+      lateMinutes: 0,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-02',
+      workedHours: 158,
+      expectedHours: 160,
+      overtimeHours: 6,
+      lateMinutes: 15,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-03',
+      workedHours: 164,
+      expectedHours: 160,
+      overtimeHours: 9,
+      lateMinutes: 5,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-04',
+      workedHours: 162,
+      expectedHours: 160,
+      overtimeHours: 11,
+      lateMinutes: 10,
+      earlyLeaveMinutes: 15,
+    },
+    {
+      employeeId: 'emp-05',
+      workedHours: 160,
+      expectedHours: 160,
+      overtimeHours: 4,
+      lateMinutes: 0,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-06',
+      workedHours: 159,
+      expectedHours: 160,
+      overtimeHours: 5,
+      lateMinutes: 20,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-07',
+      workedHours: 155,
+      expectedHours: 160,
+      overtimeHours: 3,
+      lateMinutes: 25,
+      earlyLeaveMinutes: 10,
+    },
+    {
+      employeeId: 'emp-08',
+      workedHours: 161,
+      expectedHours: 160,
+      overtimeHours: 7,
+      lateMinutes: 0,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-09',
+      workedHours: 156,
+      expectedHours: 160,
+      overtimeHours: 2,
+      lateMinutes: 18,
+      earlyLeaveMinutes: 12,
+    },
+    {
+      employeeId: 'emp-10',
+      workedHours: 160,
+      expectedHours: 160,
+      overtimeHours: 5,
+      lateMinutes: 8,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-11',
+      workedHours: 165,
+      expectedHours: 160,
+      overtimeHours: 10,
+      lateMinutes: 0,
+      earlyLeaveMinutes: 0,
+    },
+    {
+      employeeId: 'emp-12',
+      workedHours: 157,
+      expectedHours: 160,
+      overtimeHours: 4,
+      lateMinutes: 12,
+      earlyLeaveMinutes: 5,
     },
   ];
 }

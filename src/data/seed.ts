@@ -1,5 +1,7 @@
 import type { AiAssistant, PortalDatabase } from '../types';
 import {
+  createSeedAttendanceRequests,
+  createSeedAttendanceSummaries,
   createSeedKnowledgeDocs,
   enrichCandidates,
   enrichCompanies,
@@ -88,8 +90,10 @@ export function createSeedDatabase(): PortalDatabase {
     sops: Parameters<typeof enrichSops>[0];
     candidates: Parameters<typeof enrichCandidates>[0];
   } = {
-    version: 3,
+    version: 4,
     knowledgeDocs: createSeedKnowledgeDocs(),
+    attendanceRequests: createSeedAttendanceRequests(),
+    attendanceSummaries: createSeedAttendanceSummaries(),
     calendarEvents: createSeedCalendarEvents(),
     drugPortfolio: createSeedDrugPortfolio(),
     companies: [

@@ -16,7 +16,7 @@ import type { PortalDatabase, UserRole } from '../types';
 import { academyService } from '../services/academyService';
 import { orgService } from '../services/orgService';
 import { portfolioService } from '../services/portfolioService';
-import { canAccessDataImport } from '../utils/permissions';
+import { canAccessDataImport, canAccessResumeBank } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import {
   candidateImportSchema,
@@ -257,6 +257,7 @@ const TARGET_MODULES: Array<{
 
 export function ImportCenterPage({ db, activeRole, actorName, onNotify }: ImportCenterPageProps) {
   const canImport = canAccessDataImport(activeRole);
+  const canExportResumes = canAccessResumeBank(activeRole);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [target, setTarget] = useState<ImportTarget>('employees');
   const [fileName, setFileName] = useState('');
@@ -443,14 +444,81 @@ export function ImportCenterPage({ db, activeRole, actorName, onNotify }: Import
     setStep(1);
   };
 
+  const handleExport = (kind: 'employees' | 'drugs' | 'candidates') => {
+    if (kind === 'employees') {
+      const rows = db.employees.map((e) => ({
+        نام: e.fullName,
+        نام_کاربری: `@${e.handle}`,
+        ایمیل: e.email,
+        سمت: e.primaryTitle,
+        داخلی: e.phoneExt,
+        سن: e.age,
+        تحصیلات: e.educationLevel,
+        جنسیت: e.gender,
+        تأهل: e.maritalStatus,
+        مانده_مرخصی: e.leaveBalanceDays,
+        شرکت‌ها: e.memberships.map((m) => m.companyId).join(', '),
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Employees');
+      XLSX.writeFile(wb, 'avin-employees-export.xlsx');
+      onNotify('فایل اکسل فهرست پرسنل دریافت شد.');
+      return;
+    }
+    if (kind === 'drugs') {
+      const rows = db.drugPortfolio.map((d) => ({
+        نام_فارسی: d.nameFa,
+        نام_ژنریک: d.genericName,
+        دسته_درمانی: d.therapeuticCategory,
+        نوع: d.drugType,
+        شرکت: d.companyId,
+        کد_پروانه: d.licenseCode,
+        شکل_دارویی: d.dosageForm,
+        وضعیت: d.status,
+        تاریخ_انقضا: d.expiryJalali,
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Portfolio');
+      XLSX.writeFile(wb, 'avin-portfolio-export.xlsx');
+      onNotify('فایل اکسل سبد دارویی دریافت شد.');
+      return;
+    }
+    if (!canExportResumes) {
+      onNotify('دسترسی خروجی رزومه‌ها مخصوص مدیران و منابع انسانی است.');
+      return;
+    }
+    const rows = db.candidates.map((c) => ({
+      نام_متقاضی: c.fullName,
+      موقعیت_شغلی: c.targetRole,
+      واحد: c.departmentName,
+      شرکت: c.companyId,
+      ایمیل: c.email,
+      تماس: c.phone,
+      سابقه_سال: c.experienceYears,
+      تحصیلات: c.education,
+      وضعیت: c.status,
+      امتیاز: c.rating,
+      یادداشت: c.interviewNotes,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Resumes');
+    XLSX.writeFile(wb, 'avin-resumes-export.xlsx');
+    onNotify('فایل اکسل بانک رزومه دریافت شد.');
+  };
+
   if (!canImport) {
     return (
       <div className="flex flex-col items-center justify-center rounded-3xl border border-amber-200 bg-amber-50/70 px-6 py-16 text-center">
         <ShieldAlert className="mb-3 h-10 w-10 text-amber-700" />
-        <h2 className="text-base font-bold text-slate-900">دسترسی محدود به مرکز ورود اطلاعات</h2>
+        <h2 className="text-base font-bold text-slate-900">
+          دسترسی محدود به مرکز ورود و خروجی اطلاعات
+        </h2>
         <p className="mt-1 max-w-md text-xs leading-6 text-slate-600">
-          فقط نقش‌های «مدیر سیستم»، «مدیر ارشد» و «منابع انسانی» مجاز به ورود گروهی فایل‌های اکسل و
-          CSV هستند.
+          فقط نقش‌های «مدیر سیستم»، «مدیر ارشد» و «منابع انسانی» مجاز به ورود و خروجی فایل‌های اکسل
+          و CSV هستند.
         </p>
       </div>
     );
@@ -458,6 +526,49 @@ export function ImportCenterPage({ db, activeRole, actorName, onNotify }: Import
 
   return (
     <div className="space-y-5 animate-fade-up">
+      {/* Excel Export Strip */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+              خروجی اکسل (Export .xlsx)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              دریافت فوری داده‌های به‌روز سامانه در قالب استاندارد اکسل
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => handleExport('employees')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:border-sky-300 hover:bg-sky-50 hover:text-blue-900"
+            >
+              <Download className="h-3.5 w-3.5 text-blue-900" />
+              خروجی پرسنل ({formatNumberFa(db.employees.length)})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExport('drugs')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-900"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-700" />
+              خروجی سبد دارویی ({formatNumberFa(db.drugPortfolio.length)})
+            </button>
+            {canExportResumes && (
+              <button
+                type="button"
+                onClick={() => handleExport('candidates')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-900"
+              >
+                <Download className="h-3.5 w-3.5 text-amber-700" />
+                خروجی رزومه‌ها ({formatNumberFa(db.candidates.length)})
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* Stepper */}
       <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
         {[

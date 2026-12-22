@@ -211,6 +211,9 @@ export const orgService = {
       birthMonthDay: '06-15',
       age: parsed.age,
       daysAtCompany: 1,
+      educationLevel: 'کارشناسی',
+      gender: 'مرد',
+      maritalStatus: 'مجرد',
       skills: parsed.skills ?? [],
       languages: parsed.languages ?? ['فارسی'],
       officeLocation: parsed.officeLocation ?? 'دفتر مرکزی',
@@ -223,6 +226,7 @@ export const orgService = {
       certificates: [],
       personalDocuments: [],
       leaveBalanceDays: 20,
+      sickLeaveBalanceDays: 10,
       notificationPrefs: {
         birthdayAlerts: true,
         courseReminders: true,

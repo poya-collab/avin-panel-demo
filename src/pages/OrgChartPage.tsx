@@ -6,6 +6,7 @@ import {
   Layers,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   UserMinus,
   UserPlus,
@@ -16,6 +17,7 @@ import { getCompanyBrand } from '../data/brandConfig';
 import { AVATAR_PALETTE } from '../data/seed';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { orgService } from '../services/orgService';
+import { generateUniqueHandle } from '../utils/handleGenerator';
 import {
   canAssignRole,
   canCreateCompany,
@@ -31,6 +33,7 @@ import {
 } from '../utils/schemas';
 import { Avatar, AVATAR_STYLE_COUNT } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 
@@ -91,10 +94,16 @@ export function OrgChartPage({
   });
   const [deptError, setDeptError] = useState('');
   const [deptActionError, setDeptActionError] = useState('');
+  const [deleteDeptTarget, setDeleteDeptTarget] = useState<Department | null>(null);
+  const [removeMemberTarget, setRemoveMemberTarget] = useState<{
+    emp: Employee;
+    dept: Department;
+  } | null>(null);
 
   // Employee CRUD modal state
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
+  const [handleManuallyEdited, setHandleManuallyEdited] = useState(false);
   const [skillsDraft, setSkillsDraft] = useState('');
   const [languagesDraft, setLanguagesDraft] = useState('فارسی، انگلیسی');
   const [empForm, setEmpForm] = useState<EmployeeInput>({
@@ -210,17 +219,20 @@ export function OrgChartPage({
   };
 
   const handleDeleteDept = (dept: Department) => {
-    const confirmed = window.confirm(
-      `آیا از حذف دپارتمان «${dept.name}» مطمئن هستید؟ در صورت وجود عضو یا زیرمجموعه، حذف انجام نخواهد شد.`,
-    );
-    if (!confirmed) return;
+    setDeleteDeptTarget(dept);
+  };
+
+  const confirmDeleteDept = () => {
+    if (!deleteDeptTarget) return;
     try {
-      orgService.deleteDepartment(dept.id);
-      if (focusedDeptId === dept.id) setFocusedDeptId(null);
+      orgService.deleteDepartment(deleteDeptTarget.id);
+      if (focusedDeptId === deleteDeptTarget.id) setFocusedDeptId(null);
       setDeptActionError('');
+      onNotify(`دپارتمان «${deleteDeptTarget.name}» حذف شد.`);
     } catch (err) {
       setDeptActionError(err instanceof Error ? err.message : 'امکان حذف دپارتمان وجود ندارد.');
     }
+    setDeleteDeptTarget(null);
   };
 
   const openAddEmployee = (preselectedDept?: Department) => {
@@ -228,6 +240,7 @@ export function OrgChartPage({
     const targetDeptId =
       preselectedDept?.id ?? db.departments.find((d) => d.companyId === targetCompanyId)?.id ?? '';
     setEditingEmpId(null);
+    setHandleManuallyEdited(false);
     setSkillsDraft('');
     setLanguagesDraft('فارسی، انگلیسی');
     setEmpForm({
@@ -267,6 +280,7 @@ export function OrgChartPage({
 
   const openEditEmployee = (emp: Employee) => {
     setEditingEmpId(emp.id);
+    setHandleManuallyEdited(true);
     setSkillsDraft(emp.skills.join('، '));
     setLanguagesDraft(emp.languages.join('، '));
     setEmpForm({
@@ -328,10 +342,12 @@ export function OrgChartPage({
   };
 
   const handleRemoveFromDept = (emp: Employee, dept: Department) => {
-    const confirmed = window.confirm(
-      `آیا از حذف «${emp.fullName}» از واحد «${dept.name}» مطمئن هستید؟`,
-    );
-    if (!confirmed) return;
+    setRemoveMemberTarget({ emp, dept });
+  };
+
+  const confirmRemoveFromDept = () => {
+    if (!removeMemberTarget) return;
+    const { emp, dept } = removeMemberTarget;
     try {
       orgService.removeEmployeeFromDepartment(emp.id, dept.id);
       setDeptActionError('');
@@ -341,6 +357,7 @@ export function OrgChartPage({
         err instanceof Error ? err.message : 'امکان حذف عضو از این واحد وجود ندارد.',
       );
     }
+    setRemoveMemberTarget(null);
   };
 
   const addMembershipRow = () => {
@@ -847,7 +864,7 @@ export function OrgChartPage({
         onClose={() => setEmpModalOpen(false)}
         title={editingEmpId ? 'ویرایش پروفایل و عضویت‌های شرکتی' : 'افزودن همکار جدید'}
         subtitle="یک رکورد واحد که می‌تواند همزمان در چند شرکت تابعه فعال باشد"
-        maxWidthClass="max-w-3xl"
+        maxWidthClass="max-w-4xl"
       >
         <form onSubmit={handleEmpSubmit} className="space-y-4" noValidate>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -858,20 +875,49 @@ export function OrgChartPage({
               <input
                 type="text"
                 value={empForm.fullName}
-                onChange={(e) => setEmpForm({ ...empForm, fullName: e.target.value })}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  const existingHandles = db.employees.map((item) => item.handle);
+                  setEmpForm((prev) => ({
+                    ...prev,
+                    fullName: nextName,
+                    handle:
+                      !editingEmpId && !handleManuallyEdited && nextName.trim().length >= 2
+                        ? generateUniqueHandle(nextName, existingHandles)
+                        : prev.handle,
+                  }));
+                }}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                نام کاربری (@handle)
-              </label>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">نام کاربری (@handle)</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const existingHandles = db.employees
+                      .filter((item) => item.id !== editingEmpId)
+                      .map((item) => item.handle);
+                    const auto = generateUniqueHandle(empForm.fullName || 'user', existingHandles);
+                    setHandleManuallyEdited(false);
+                    setEmpForm((prev) => ({ ...prev, handle: auto }));
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[10px] font-bold text-blue-900 hover:underline"
+                >
+                  <Sparkles className="h-2.5 w-2.5" />
+                  تولید خودکار
+                </button>
+              </div>
               <input
                 type="text"
                 dir="ltr"
                 value={empForm.handle}
-                onChange={(e) => setEmpForm({ ...empForm, handle: e.target.value })}
-                placeholder="s.rahimi"
+                onChange={(e) => {
+                  setHandleManuallyEdited(true);
+                  setEmpForm({ ...empForm, handle: e.target.value });
+                }}
+                placeholder="a.rezaei"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left font-mono text-xs outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
@@ -1218,6 +1264,24 @@ export function OrgChartPage({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteDeptTarget)}
+        title="حذف دپارتمان"
+        message={`آیا از حذف دپارتمان «${deleteDeptTarget?.name ?? ''}» مطمئن هستید؟ در صورت وجود عضو یا زیرمجموعه، حذف انجام نخواهد شد.`}
+        confirmLabel="حذف دپارتمان"
+        onCancel={() => setDeleteDeptTarget(null)}
+        onConfirm={confirmDeleteDept}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(removeMemberTarget)}
+        title="حذف عضو از واحد سازمانی"
+        message={`آیا از حذف «${removeMemberTarget?.emp.fullName ?? ''}» از واحد «${removeMemberTarget?.dept.name ?? ''}» مطمئن هستید؟`}
+        confirmLabel="حذف از واحد"
+        onCancel={() => setRemoveMemberTarget(null)}
+        onConfirm={confirmRemoveFromDept}
+      />
     </div>
   );
 }

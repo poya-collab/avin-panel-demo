@@ -7,12 +7,13 @@ export type BrandIconKey = 'flask' | 'pill' | 'globe' | 'building' | 'shield' | 
 
 export type RouteId =
   | 'dashboard'
-  | 'news'
-  | 'org-chart'
   | 'portfolio'
+  | 'org-chart'
+  | 'news'
   | 'academy'
-  | 'import'
+  | 'attendance'
   | 'messages'
+  | 'import'
   | 'ai-hub'
   | 'profile';
 
@@ -108,6 +109,10 @@ export interface NotificationPrefs {
  * Single employee record across the entire holding.
  * An employee active in multiple subsidiaries is tagged via `memberships`, never duplicated.
  */
+export type EducationLevel = 'دیپلم' | 'کارشناسی' | 'کارشناسی ارشد' | 'دکتری/تخصصی';
+export type Gender = 'مرد' | 'زن';
+export type MaritalStatus = 'مجرد' | 'متأهل';
+
 export interface Employee {
   id: string;
   fullName: string;
@@ -128,6 +133,9 @@ export interface Employee {
   birthMonthDay: string; // MM-DD
   age: number;
   daysAtCompany: number;
+  educationLevel: EducationLevel;
+  gender: Gender;
+  maritalStatus: MaritalStatus;
   skills: string[];
   languages: string[];
   officeLocation: string;
@@ -138,6 +146,7 @@ export interface Employee {
   certificates: Certificate[];
   personalDocuments: StoredFile[];
   leaveBalanceDays: number;
+  sickLeaveBalanceDays: number;
   notificationPrefs: NotificationPrefs;
   posts: EmployeePost[];
 }
@@ -401,6 +410,45 @@ export interface DrugRecord {
   expiryJalali: string;
 }
 
+export type AttendanceRequestType = 'مرخصی روزانه' | 'مرخصی ساعتی' | 'مأموریت' | 'اصلاح تردد';
+export type AttendanceRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AttendanceRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  companyId: CompanyId;
+  type: AttendanceRequestType;
+  startDateJalali: string;
+  endDateJalali: string;
+  startTime?: string;
+  endTime?: string;
+  reason: string;
+  status: AttendanceRequestStatus;
+  reviewerName?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface MonthlyAttendanceSummary {
+  employeeId: string;
+  workedHours: number;
+  expectedHours: number;
+  overtimeHours: number;
+  lateMinutes: number;
+  earlyLeaveMinutes: number;
+}
+
+export type AttendanceVendor = 'پگاه‌سیستم' | 'علم و صنعت' | 'چارگون' | 'کسرا' | 'سفارشی / API';
+
+export interface AttendanceIntegrationConfig {
+  vendor: AttendanceVendor;
+  webhookUrl: string;
+  apiKey: string;
+  enabled: boolean;
+  lastSyncedAt?: string;
+}
+
 export interface PortalDatabase {
   version: number;
   companies: Company[];
@@ -416,6 +464,8 @@ export interface PortalDatabase {
   sops: SopDocument[];
   candidates: Candidate[];
   knowledgeDocs: KnowledgeDocument[];
+  attendanceRequests: AttendanceRequest[];
+  attendanceSummaries: MonthlyAttendanceSummary[];
   chatThreads: ChatThread[];
   chatMessages: ChatMessage[];
 }

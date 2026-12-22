@@ -1,5 +1,14 @@
-import { ArrowLeft, BarChart3, Layers, Users, X } from 'lucide-react';
-import type { CompanyId, PortalDatabase, RouteId } from '../../types';
+import {
+  ArrowLeft,
+  BarChart3,
+  Briefcase,
+  GraduationCap,
+  Heart,
+  Layers,
+  Users,
+  X,
+} from 'lucide-react';
+import type { CompanyId, EducationLevel, PortalDatabase, RouteId } from '../../types';
 import { getCompanyBrand } from '../../data/brandConfig';
 import { formatNumberFa, toPersianDigits } from '../../utils/persian';
 import { SubsidiaryIcon } from '../layout/SubsidiaryIcon';
@@ -19,6 +28,20 @@ const AGE_BRACKETS = [
   { label: '۵۰ سال به بالا', min: 50, max: 120, color: 'bg-emerald-600' },
 ];
 
+const EDUCATION_LEVELS: Array<{ label: EducationLevel; color: string }> = [
+  { label: 'دیپلم', color: 'bg-slate-400' },
+  { label: 'کارشناسی', color: 'bg-sky-500' },
+  { label: 'کارشناسی ارشد', color: 'bg-blue-800' },
+  { label: 'دکتری/تخصصی', color: 'bg-emerald-600' },
+];
+
+const TENURE_BRACKETS = [
+  { label: 'زیر ۱ سال', minDays: 0, maxDays: 364, color: 'bg-amber-500' },
+  { label: '۱ تا ۳ سال', minDays: 365, maxDays: 1094, color: 'bg-sky-600' },
+  { label: '۳ تا ۵ سال', minDays: 1095, maxDays: 1824, color: 'bg-blue-800' },
+  { label: 'بالای ۵ سال', minDays: 1825, maxDays: 99999, color: 'bg-slate-900' },
+];
+
 export function HrAnalyticsDrawer({
   isOpen,
   onClose,
@@ -33,10 +56,26 @@ export function HrAnalyticsDrawer({
       ? db.employees
       : db.employees.filter((e) => e.memberships.some((m) => m.companyId === activeCompanyId));
 
-  const avgAge = Math.round(
-    scopedEmployees.reduce((sum, e) => sum + e.age, 0) / Math.max(1, scopedEmployees.length),
-  );
+  const totalCount = Math.max(1, scopedEmployees.length);
+  const avgAge = Math.round(scopedEmployees.reduce((sum, e) => sum + e.age, 0) / totalCount);
   const multiCompanyCount = scopedEmployees.filter((e) => e.memberships.length > 1).length;
+
+  const femaleCount = scopedEmployees.filter((e) => e.gender === 'زن').length;
+  const maleCount = scopedEmployees.filter((e) => e.gender === 'مرد').length;
+  const femalePct = Math.round((femaleCount / totalCount) * 100);
+
+  const marriedCount = scopedEmployees.filter((e) => e.maritalStatus === 'متأهل').length;
+  const singleCount = scopedEmployees.filter((e) => e.maritalStatus === 'مجرد').length;
+  const marriedPct = Math.round((marriedCount / totalCount) * 100);
+
+  const managerIds = new Set(db.departments.map((d) => d.headEmployeeId).filter(Boolean));
+  const managersCount = scopedEmployees.filter(
+    (e) => e.systemRole === 'admin' || e.systemRole === 'manager' || managerIds.has(e.id),
+  ).length;
+  const specialistsCount = Math.max(0, scopedEmployees.length - managersCount);
+  const mgrRatio =
+    managersCount > 0 ? (specialistsCount / managersCount).toFixed(1).replace(/\.0$/, '') : '0';
+  const managersPct = Math.round((managersCount / totalCount) * 100);
 
   const deptCounts = db.departments
     .filter((d) => activeCompanyId === 'all' || d.companyId === activeCompanyId)
@@ -56,6 +95,22 @@ export function HrAnalyticsDrawer({
     ),
   );
 
+  const maxEduCount = Math.max(
+    1,
+    ...EDUCATION_LEVELS.map(
+      (ed) => scopedEmployees.filter((e) => e.educationLevel === ed.label).length,
+    ),
+  );
+
+  const maxTenureCount = Math.max(
+    1,
+    ...TENURE_BRACKETS.map(
+      (t) =>
+        scopedEmployees.filter((e) => e.daysAtCompany >= t.minDays && e.daysAtCompany <= t.maxDays)
+          .length,
+    ),
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-xs animate-fade-in"
@@ -65,7 +120,7 @@ export function HrAnalyticsDrawer({
       aria-label="تحلیل سرمایه انسانی"
     >
       <div
-        className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-drawer-rtl"
+        className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl animate-drawer-rtl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
@@ -112,6 +167,157 @@ export function HrAnalyticsDrawer({
               <div className="mt-1 text-xl font-bold text-amber-900 tabular-nums">
                 {formatNumberFa(multiCompanyCount)}
               </div>
+            </div>
+          </div>
+
+          {/* Education Level */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <GraduationCap className="h-4 w-4 text-blue-900" />
+              مقطع تحصیلی
+            </h4>
+            <div className="space-y-2.5">
+              {EDUCATION_LEVELS.map((ed) => {
+                const count = scopedEmployees.filter((e) => e.educationLevel === ed.label).length;
+                const widthPct = Math.round((count / maxEduCount) * 100);
+                return (
+                  <div key={ed.label}>
+                    <div className="mb-1 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-700">{ed.label}</span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {toPersianDigits(count)} نفر (
+                        {toPersianDigits(Math.round((count / totalCount) * 100))}٪)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${ed.color}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Gender & Marital Status */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <h4 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Users className="h-4 w-4 text-sky-700" />
+                نسبت جنسیت
+              </h4>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-sky-100">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${femalePct}%` }}
+                />
+                <div
+                  className="h-full bg-blue-900 transition-all duration-500"
+                  style={{ width: `${100 - femalePct}%` }}
+                />
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                  زن: {toPersianDigits(femaleCount)} ({toPersianDigits(femalePct)}٪)
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-blue-900">
+                  <span className="h-2 w-2 rounded-full bg-blue-900" />
+                  مرد: {toPersianDigits(maleCount)} ({toPersianDigits(100 - femalePct)}٪)
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <h4 className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                <Heart className="h-4 w-4 text-amber-600" />
+                وضعیت تأهل
+              </h4>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full bg-amber-500 transition-all duration-500"
+                  style={{ width: `${marriedPct}%` }}
+                />
+                <div
+                  className="h-full bg-slate-600 transition-all duration-500"
+                  style={{ width: `${100 - marriedPct}%` }}
+                />
+              </div>
+              <div className="mt-2.5 flex items-center justify-between text-[11px] tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  متأهل: {toPersianDigits(marriedCount)} ({toPersianDigits(marriedPct)}٪)
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
+                  <span className="h-2 w-2 rounded-full bg-slate-600" />
+                  مجرد: {toPersianDigits(singleCount)} ({toPersianDigits(100 - marriedPct)}٪)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Manager to Specialist Ratio */}
+          <div className="rounded-2xl border border-sky-200/80 bg-sky-50/60 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                <Briefcase className="h-4 w-4 text-blue-900" />
+                نسبت مدیر به کارشناس
+              </h4>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-blue-900 ring-1 ring-sky-200 tabular-nums">
+                ۱ به {toPersianDigits(mgrRatio)}
+              </span>
+            </div>
+            <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-white ring-1 ring-sky-200/70">
+              <div
+                className="h-full bg-slate-900 transition-all duration-500"
+                style={{ width: `${managersPct}%` }}
+              />
+              <div
+                className="h-full bg-sky-500 transition-all duration-500"
+                style={{ width: `${100 - managersPct}%` }}
+              />
+            </div>
+            <div className="mt-2 flex items-center justify-between text-[11px] tabular-nums">
+              <span className="font-semibold text-slate-800">
+                مدیران و سرپرستان: {toPersianDigits(managersCount)} نفر
+              </span>
+              <span className="font-semibold text-sky-900">
+                کارشناسان: {toPersianDigits(specialistsCount)} نفر
+              </span>
+            </div>
+          </div>
+
+          {/* Tenure */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4">
+            <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <BarChart3 className="h-4 w-4 text-amber-600" />
+              سابقه همکاری (Tenure)
+            </h4>
+            <div className="space-y-2.5">
+              {TENURE_BRACKETS.map((t) => {
+                const count = scopedEmployees.filter(
+                  (e) => e.daysAtCompany >= t.minDays && e.daysAtCompany <= t.maxDays,
+                ).length;
+                const widthPct = Math.round((count / maxTenureCount) * 100);
+                return (
+                  <div key={t.label}>
+                    <div className="mb-1 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-slate-700">{t.label}</span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {toPersianDigits(count)} نفر
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${t.color}`}
+                        style={{ width: `${widthPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

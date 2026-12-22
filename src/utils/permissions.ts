@@ -21,12 +21,13 @@ export type Permission =
   | 'course:restricted_view'
   | 'resume_bank:view'
   | 'resume_bank:edit'
+  | 'attendance:review'
+  | 'attendance:configure'
   | 'data:import'
   | 'ai:configure'
   | 'profile:edit_own'
   | 'ai_hub:access'
-  | 'chat:access'
-  | 'portal:reset';
+  | 'chat:access';
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   admin: [
@@ -42,12 +43,13 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'attendance:review',
+    'attendance:configure',
     'data:import',
     'ai:configure',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
-    'portal:reset',
   ],
   manager: [
     'events:manage',
@@ -58,6 +60,7 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'attendance:review',
     'data:import',
     'profile:edit_own',
     'ai_hub:access',
@@ -72,6 +75,7 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'attendance:review',
     'data:import',
     'profile:edit_own',
     'ai_hub:access',
@@ -113,6 +117,14 @@ export function canAccessDataImport(role: UserRole): boolean {
 
 export function canConfigureAiHub(role: UserRole): boolean {
   return hasPermission(role, 'ai:configure');
+}
+
+export function canReviewAttendance(role: UserRole): boolean {
+  return hasPermission(role, 'attendance:review');
+}
+
+export function canConfigureAttendance(role: UserRole): boolean {
+  return hasPermission(role, 'attendance:configure');
 }
 
 export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {

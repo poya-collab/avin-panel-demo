@@ -32,6 +32,7 @@ import { canEditCalendarEvent, getAllowedCalendarScopes } from '../../utils/perm
 import { toPersianDigits } from '../../utils/persian';
 import { calendarEventSchema, type CalendarEventInput } from '../../utils/schemas';
 import { Badge } from '../ui/Badge';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
 
 interface JalaliCalendarWidgetProps {
@@ -98,6 +99,7 @@ export function JalaliCalendarWidget({
   const [categoryFilter, setCategoryFilter] = useState<CalendarEventCategory | 'all'>('all');
 
   const [expandOpen, setExpandOpen] = useState(false);
+  const [deleteEventTarget, setDeleteEventTarget] = useState<CalendarEvent | null>(null);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -241,14 +243,19 @@ export function JalaliCalendarWidget({
   };
 
   const handleDelete = (evt: CalendarEvent) => {
-    if (!window.confirm(`آیا از حذف «${evt.title}» مطمئن هستید؟`)) return;
+    setDeleteEventTarget(evt);
+  };
+
+  const confirmDeleteEvent = () => {
+    if (!deleteEventTarget) return;
     try {
-      calendarService.deleteEvent(evt.id, currentUserId, activeRole);
+      calendarService.deleteEvent(deleteEventTarget.id, currentUserId, activeRole);
       setDetailEvent(null);
       onNotify('برنامه از تقویم حذف شد.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'امکان حذف برنامه وجود ندارد.');
     }
+    setDeleteEventTarget(null);
   };
 
   const companyLabel = (id: CompanyId | 'group') => {
@@ -709,6 +716,15 @@ export function JalaliCalendarWidget({
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteEventTarget)}
+        title="حذف برنامه از تقویم"
+        message={`آیا از حذف «${deleteEventTarget?.title ?? ''}» مطمئن هستید؟`}
+        confirmLabel="حذف برنامه"
+        onCancel={() => setDeleteEventTarget(null)}
+        onConfirm={confirmDeleteEvent}
+      />
     </section>
   );
 }

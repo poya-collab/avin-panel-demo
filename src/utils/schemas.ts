@@ -334,8 +334,56 @@ export const aiConfigSchema = z.object({
   apiKey: z.string().trim().max(240),
 });
 
+export const attendanceRequestSchema = z.object({
+  type: z.enum(['مرخصی روزانه', 'مرخصی ساعتی', 'مأموریت', 'اصلاح تردد']),
+  startDateJalali: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+          'تاریخ شروع شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
+        ),
+    ),
+  endDateJalali: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+          'تاریخ پایان شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
+        ),
+    ),
+  startTime: z
+    .preprocess(normalizedNumericString, z.string().optional())
+    .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت شروع معتبر وارد کنید (مثلاً 08:30)'),
+  endTime: z
+    .preprocess(normalizedNumericString, z.string().optional())
+    .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت پایان معتبر وارد کنید (مثلاً 11:00)'),
+  reason: z.string().trim().min(4, 'توضیح یا دلیل درخواست حداقل ۴ کاراکتر است').max(400),
+});
+
+export const attendanceIntegrationSchema = z.object({
+  vendor: z.enum(['پگاه‌سیستم', 'علم و صنعت', 'چارگون', 'کسرا', 'سفارشی / API']),
+  webhookUrl: z
+    .string()
+    .trim()
+    .min(8, 'آدرس Webhook یا API معتبر وارد کنید')
+    .refine((val) => val.startsWith('https://') || val.startsWith('http://localhost'), {
+      message: 'آدرس باید با https:// (یا http://localhost برای شبکه داخلی) شروع شود',
+    }),
+  apiKey: z.string().trim().max(240),
+  enabled: z.boolean(),
+});
+
 export const loginSchema = z.object({
-  email: z.string().trim().email('ایمیل سازمانی معتبر وارد کنید'),
+  identifier: z
+    .string()
+    .trim()
+    .min(3, 'نام کاربری (@handle) یا ایمیل سازمانی را وارد کنید')
+    .max(120),
   password: z.string().min(4, 'رمز عبور حداقل ۴ کاراکتر است'),
 });
 
@@ -350,3 +398,5 @@ export type CandidateUpdateInput = z.infer<typeof candidateUpdateSchema>;
 export type CalendarEventInput = z.infer<typeof calendarEventSchema>;
 export type DrugRecordInput = z.infer<typeof drugRecordSchema>;
 export type AiConfigInput = z.infer<typeof aiConfigSchema>;
+export type AttendanceRequestInput = z.infer<typeof attendanceRequestSchema>;
+export type AttendanceIntegrationInput = z.infer<typeof attendanceIntegrationSchema>;

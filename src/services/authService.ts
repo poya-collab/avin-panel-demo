@@ -22,15 +22,17 @@ export const authService = {
     return session;
   },
 
-  loginWithEmail(email: string): { session: UserSession | null; error?: string } {
+  loginWithIdentifier(identifier: string): { session: UserSession | null; error?: string } {
     const db = dataStore.getState();
-    const normalized = email.trim().toLowerCase();
-    const matched = db.employees.find((e) => e.email.toLowerCase() === normalized);
+    const normalized = identifier.trim().toLowerCase();
+    const handleCandidate = normalized.replace(/^@+/, '');
+    const matched = db.employees.find(
+      (e) => e.email.toLowerCase() === normalized || e.handle.toLowerCase() === handleCandidate,
+    );
     if (!matched) {
       return {
         session: null,
-        error:
-          'کاربری با این ایمیل سازمانی یافت نشد. ایمیل یا دکمه ورود سریع مدیریت را بررسی کنید.',
+        error: 'کاربری با این نام کاربری یا ایمیل سازمانی یافت نشد.',
       };
     }
     const session: UserSession = {

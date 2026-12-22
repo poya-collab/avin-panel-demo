@@ -106,53 +106,49 @@ export function DashboardPage({
   };
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      {/* KPI Strip */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
+    <div className="space-y-4 animate-fade-up">
+      {/* Compact KPI Strip */}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">مجموع پرسنل فعال</span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 text-blue-900">
-              <Users className="h-5 w-5" />
+            <span className="text-xs font-semibold text-slate-500">پرسنل فعال</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-blue-900">
+              <Users className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">
               {formatNumberFa(totalPersonnel)}
             </span>
-            <span className="text-xs font-medium text-slate-500">نفر (تک‌رکورد)</span>
+            <span className="text-xs text-slate-500">نفر</span>
           </div>
-          <p className="mt-2 text-[11px] text-emerald-700">
-            فعال در {toPersianDigits(db.companies.length)} شرکت تابعه بدون تکرار پروفایل
-          </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">میانگین سنی همکاران</span>
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-              <Sparkles className="h-5 w-5" />
+            <span className="text-xs font-semibold text-slate-500">میانگین سنی</span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+              <Sparkles className="h-4 w-4" />
             </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-slate-900 tabular-nums">
+          <div className="mt-2 flex items-baseline gap-1.5">
+            <span className="text-2xl font-bold text-slate-900 tabular-nums">
               {formatNumberFa(averageAge)}
             </span>
-            <span className="text-xs font-medium text-slate-500">سال</span>
+            <span className="text-xs text-slate-500">سال</span>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">ترکیب متوازن تجربه مدیریتی و نسل جوان</p>
         </div>
 
         {/* Interactive Drug License Rotator */}
-        <div className="relative overflow-hidden rounded-3xl border border-blue-900/15 bg-gradient-to-l from-slate-900 to-blue-900 p-5 text-white shadow-sm sm:col-span-2">
-          <div className="pharma-grid-bg pointer-events-none absolute inset-0 opacity-40" />
-          <div className="relative z-10 flex h-full flex-col justify-between">
+        <div className="relative overflow-hidden rounded-2xl border border-blue-900/15 bg-gradient-to-l from-slate-900 to-blue-900 px-4 py-3.5 text-white shadow-sm sm:col-span-2">
+          <div className="pharma-grid-bg pointer-events-none absolute inset-0 opacity-35" />
+          <div className="relative z-10 flex h-full flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15">
                   <Pill className="h-4 w-4 text-amber-300" />
                 </div>
-                <div>
+                <div className="leading-tight">
                   <div className="text-xs font-bold text-white">داروهای دارای مجوز</div>
                   <div className="text-[11px] text-sky-200">{currentDrugScope.label}</div>
                 </div>
@@ -179,28 +175,22 @@ export function DashboardPage({
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-white/10 px-4 py-2.5 backdrop-blur-xs">
-                <div className="text-[11px] text-sky-200">داروهای تولیدی</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-extrabold text-white tabular-nums">
-                    {formatNumberFa(currentDrugScope.produced)}
-                  </span>
-                  <span className="text-[11px] text-emerald-300">پروانه فعال</span>
-                </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="flex items-baseline justify-between rounded-xl bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <span className="text-[11px] text-sky-200">تولیدی</span>
+                <span className="text-lg font-bold text-white tabular-nums">
+                  {formatNumberFa(currentDrugScope.produced)}
+                </span>
               </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-2.5 backdrop-blur-xs">
-                <div className="text-[11px] text-sky-200">داروهای وارداتی</div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-extrabold text-white tabular-nums">
-                    {formatNumberFa(currentDrugScope.imported)}
-                  </span>
-                  <span className="text-[11px] text-amber-300">پروانه فعال</span>
-                </div>
+              <div className="flex items-baseline justify-between rounded-xl bg-white/10 px-3 py-2 backdrop-blur-xs">
+                <span className="text-[11px] text-sky-200">وارداتی</span>
+                <span className="text-lg font-bold text-white tabular-nums">
+                  {formatNumberFa(currentDrugScope.imported)}
+                </span>
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-center gap-1.5">
+            <div className="flex items-center justify-center gap-1.5">
               {drugScopes.map((scope, i) => (
                 <button
                   key={scope.label}
@@ -208,7 +198,7 @@ export function DashboardPage({
                   onClick={() => setDrugSlideIndex(i)}
                   aria-label={`نمایش آمار ${scope.label}`}
                   className={`h-1.5 rounded-full transition-all ${
-                    i === drugSlideIndex ? 'w-6 bg-amber-400' : 'w-1.5 bg-white/30'
+                    i === drugSlideIndex ? 'w-5 bg-amber-400' : 'w-1.5 bg-white/30'
                   }`}
                 />
               ))}
@@ -218,78 +208,66 @@ export function DashboardPage({
       </section>
 
       {/* Main Content Grid */}
-      <div className="grid gap-6 xl:grid-cols-12">
+      <div className="grid gap-4 xl:grid-cols-12">
         {/* Primary Column (8 cols) */}
-        <div className="space-y-6 xl:col-span-8">
-          {/* Events & News Showcase Slider */}
+        <div className="space-y-4 xl:col-span-8">
+          {/* Compact Events & News Showcase Slider */}
           {currentEvent && (
-            <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
               <div
-                className={`relative bg-gradient-to-l ${BANNER_GRADIENTS[currentEvent.bannerTone]} p-6 text-white lg:p-7`}
+                className={`relative bg-gradient-to-l ${BANNER_GRADIENTS[currentEvent.bannerTone]} px-5 py-4 text-white lg:px-6 lg:py-5`}
               >
-                <div className="pharma-grid-bg pointer-events-none absolute inset-0 opacity-40" />
-                <div className="relative z-10 flex flex-col justify-between gap-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-amber-400 px-3 py-0.5 text-[11px] font-bold text-slate-950">
-                        {currentEvent.eventType}
-                      </span>
-                      <span className="rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-medium text-sky-100">
-                        {currentEvent.pharmaCategory}
-                      </span>
-                    </div>
-                    <span className="text-xs text-sky-100 tabular-nums">
+                <div className="pharma-grid-bg pointer-events-none absolute inset-0 opacity-35" />
+                <div className="relative z-10 flex flex-col justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+                      {currentEvent.eventType}
+                    </span>
+                    <span className="text-[11px] text-sky-100 tabular-nums">
                       {currentEvent.dateLabel}
                     </span>
                   </div>
 
-                  <div className="max-w-2xl">
-                    <h2 className="text-xl leading-relaxed font-extrabold lg:text-2xl">
-                      {currentEvent.title}
-                    </h2>
-                    <p className="mt-2 text-xs leading-6 text-sky-100/90 lg:text-sm">
-                      {currentEvent.summary}
-                    </p>
-                  </div>
+                  <h2 className="text-lg leading-snug font-bold lg:text-xl">
+                    {currentEvent.title}
+                  </h2>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-sky-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-3 text-[11px] text-sky-100">
                       <span className="inline-flex items-center gap-1">
                         <MapPin className="h-3.5 w-3.5 text-amber-300" />
                         {currentEvent.location}
                       </span>
-                      <span className="inline-flex items-center gap-1 tabular-nums">
+                      <span className="hidden items-center gap-1 tabular-nums sm:inline-flex">
                         <Users className="h-3.5 w-3.5 text-emerald-300" />
-                        {formatNumberFa(currentEvent.attendeesCount)} شرکت‌کننده
+                        {formatNumberFa(currentEvent.attendeesCount)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('news')}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-slate-900 transition hover:bg-sky-50"
-                      >
-                        <span>مشاهده همه اخبار و رویدادها</span>
-                        <ArrowLeft className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('news')}
+                      className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 transition hover:bg-sky-50"
+                    >
+                      <span>جزئیات</span>
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
 
-              {/* Slider dots & quick titles */}
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-5 py-3">
+              {/* Slider dots */}
+              <div className="flex items-center justify-between gap-2 bg-slate-50 px-4 py-2">
                 <div className="flex items-center gap-1.5">
                   {featuredEvents.map((evt, idx) => (
                     <button
                       key={evt.id}
                       type="button"
                       onClick={() => setSlideIndex(idx)}
-                      className={`h-2 rounded-full transition-all ${
+                      className={`h-1.5 rounded-full transition-all ${
                         idx === slideIndex
-                          ? 'w-7 bg-blue-900'
-                          : 'w-2 bg-slate-300 hover:bg-slate-400'
+                          ? 'w-6 bg-blue-900'
+                          : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                       }`}
                       aria-label={`نمایش رویداد ${idx + 1}`}
                     />
@@ -545,13 +523,16 @@ export function DashboardPage({
                               />
                               <div className="relative z-10 flex items-center justify-between gap-2 text-xs">
                                 <span
-                                  className={`font-semibold ${
+                                  className={`inline-flex items-center gap-1.5 font-semibold ${
                                     selected ? 'text-blue-950' : 'text-slate-700'
                                   }`}
                                 >
-                                  {opt.label}
+                                  {selected && (
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-blue-900" />
+                                  )}
+                                  <span>{opt.label}</span>
                                 </span>
-                                <span className="font-bold text-slate-600 tabular-nums">
+                                <span className="font-bold text-slate-700 tabular-nums">
                                   {toPersianDigits(percent)}٪
                                 </span>
                               </div>
@@ -572,58 +553,63 @@ export function DashboardPage({
 
         {/* Side Column (4 cols) */}
         <div className="space-y-6 xl:col-span-4">
-          {/* Smart Notifications: امروز چه خبره؟ */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center justify-between">
+          {/* Smart Notifications: امروز چه خبره؟ (crisp 1-line items + action button) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                   <Bell className="h-4 w-4" />
                 </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900">امروز چه خبره؟</h3>
-                  <p className="text-[11px] text-slate-500">رویدادهای مهم و یادآورهای هوشمند</p>
-                </div>
+                <h3 className="text-sm font-bold text-slate-900">امروز چه خبره؟</h3>
               </div>
               <Badge tone="amber" className="tabular-nums">
-                {toPersianDigits(db.notifications.length)} اعلان
+                {toPersianDigits(db.notifications.length)}
               </Badge>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               {db.notifications.map((notif) => {
                 const iconMap = {
-                  birthday: <Cake className="h-4 w-4 text-amber-600" />,
-                  new_hire: <UserPlus className="h-4 w-4 text-emerald-600" />,
-                  anniversary: <Sparkles className="h-4 w-4 text-blue-900" />,
-                  milestone: <Bell className="h-4 w-4 text-sky-700" />,
+                  birthday: <Cake className="h-3.5 w-3.5 text-amber-600" />,
+                  new_hire: <UserPlus className="h-3.5 w-3.5 text-emerald-600" />,
+                  anniversary: <Sparkles className="h-3.5 w-3.5 text-blue-900" />,
+                  milestone: <Bell className="h-3.5 w-3.5 text-sky-700" />,
                 };
                 const bgMap = {
-                  birthday: 'bg-amber-50 border-amber-100',
-                  new_hire: 'bg-emerald-50 border-emerald-100',
-                  anniversary: 'bg-sky-50 border-sky-100',
+                  birthday: 'bg-amber-50/80 border-amber-100',
+                  new_hire: 'bg-emerald-50/80 border-emerald-100',
+                  anniversary: 'bg-sky-50/80 border-sky-100',
                   milestone: 'bg-slate-50 border-slate-100',
+                };
+                const actionLabel =
+                  notif.type === 'birthday' ? 'تبریک' : notif.employeeId ? 'پروفایل' : 'مشاهده';
+                const handleAction = () => {
+                  if (notif.type === 'birthday' && notif.employeeId) {
+                    onCongratulateBirthday(notif.employeeId);
+                  } else if (notif.employeeId) {
+                    onOpenEmployeeProfile(notif.employeeId);
+                  } else {
+                    onNavigate('academy');
+                  }
                 };
                 return (
                   <div
                     key={notif.id}
-                    className={`rounded-2xl border p-3.5 transition ${bgMap[notif.type]}`}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${bgMap[notif.type]}`}
                   >
-                    <div className="flex items-start gap-2.5">
-                      <div className="mt-0.5 shrink-0">{iconMap[notif.type]}</div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="truncate text-xs font-bold text-slate-900">
-                            {notif.title}
-                          </h4>
-                          <span className="shrink-0 text-[10px] text-slate-500">
-                            {notif.dateLabel}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-[11px] leading-5 text-slate-600">
-                          {notif.description}
-                        </p>
-                      </div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0">{iconMap[notif.type]}</span>
+                      <span className="truncate text-xs font-semibold text-slate-800">
+                        {notif.title}
+                      </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={handleAction}
+                      className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200/80 transition hover:bg-sky-50"
+                    >
+                      {actionLabel}
+                    </button>
                   </div>
                 );
               })}

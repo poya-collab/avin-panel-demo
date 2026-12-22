@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
@@ -57,13 +57,13 @@ const CANDIDATE_STATUS_META: Record<
   },
   rejected: {
     label: 'ردشده',
-    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
-    dotClass: 'bg-orange-500',
+    badgeClass: 'bg-red-50 text-red-800 border-red-200',
+    dotClass: 'bg-red-500',
   },
   interviewing: {
     label: 'در حال مصاحبه',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-300',
-    dotClass: 'bg-slate-500',
+    badgeClass: 'bg-blue-50 text-blue-900 border-blue-200',
+    dotClass: 'bg-blue-700',
   },
 };
 
@@ -72,6 +72,13 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
   const canManage = hasPermission(activeRole, 'academy:manage');
   const canViewResumes = canAccessResumeBank(activeRole);
   const canViewRestricted = canViewRestrictedCourses(activeRole);
+
+  // Redirect cleanly away from restricted Resume Bank when role loses permission
+  useEffect(() => {
+    if (activeTab === 'resumes' && !canViewResumes) {
+      setActiveTab('courses');
+    }
+  }, [activeTab, canViewResumes]);
 
   // Courses state
   const [courseCat, setCourseCat] = useState<CourseCategory | 'all'>('all');
@@ -554,18 +561,95 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
+          {/* Mobile Stacked Cards (< md) so codes/versions never wrap awkwardly */}
+          <div className="space-y-3 md:hidden">
+            {filteredSops.map((sop) => (
+              <article
+                key={sop.id}
+                className={`rounded-2xl border p-4 shadow-xs ${
+                  sop.isPinned ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {sop.isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
+                    <span className="whitespace-nowrap rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-900">
+                      {sop.code}
+                    </span>
+                    <span className="whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+                      {sop.version}
+                    </span>
+                  </div>
+                  <Badge
+                    tone={
+                      sop.status === 'مصوب'
+                        ? 'sage'
+                        : sop.status === 'در حال بازنگری'
+                          ? 'amber'
+                          : 'slate'
+                    }
+                  >
+                    {sop.status}
+                  </Badge>
+                </div>
+
+                <h4 className="mt-2.5 text-sm font-bold text-slate-900">{sop.title}</h4>
+                <p className="mt-1 text-xs leading-5 text-slate-600">{sop.summary}</p>
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                  <span>
+                    {sop.ownerDepartment} • {sop.ownerName}
+                  </span>
+                  <span className="whitespace-nowrap tabular-nums">{sop.approvalDate}</span>
+                </div>
+
+                {canManage && (
+                  <div className="mt-2.5 flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => academyService.toggleSopPinned(sop.id)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-50 hover:text-amber-700"
+                      aria-label="پین کردن مدرک"
+                    >
+                      <Pin className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditSop(sop)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                      aria-label="ویرایش مدرک"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => academyService.deleteSop(sop.id)}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
+                      aria-label="حذف مدرک"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-right text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                   <tr>
-                    <th className="px-4 py-3.5 font-bold">کد مدرک</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">کد مدرک</th>
                     <th className="px-4 py-3.5 font-bold">عنوان فرم / SOP</th>
-                    <th className="px-4 py-3.5 font-bold">نسخه</th>
-                    <th className="px-4 py-3.5 font-bold">واحد مالک</th>
-                    <th className="px-4 py-3.5 font-bold">تاریخ تصویب</th>
-                    <th className="px-4 py-3.5 font-bold">وضعیت</th>
-                    {canManage && <th className="px-4 py-3.5 font-bold">عملیات</th>}
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">نسخه</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">واحد مالک</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">تاریخ تصویب</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">وضعیت</th>
+                    {canManage && (
+                      <th className="whitespace-nowrap px-4 py-3.5 font-bold">عملیات</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -574,7 +658,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                       key={sop.id}
                       className={`transition hover:bg-sky-50/40 ${sop.isPinned ? 'bg-amber-50/40' : ''}`}
                     >
-                      <td className="px-4 py-3.5 font-mono text-[11px] font-semibold text-blue-900">
+                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] font-semibold text-blue-900">
                         <div className="flex items-center gap-1.5">
                           {sop.isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                           <span>{sop.code}</span>
@@ -589,16 +673,16 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                           {sop.summary}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5">
-                        <span className="rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-800">
+                      <td className="whitespace-nowrap px-4 py-3.5">
+                        <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-800">
                           {sop.version}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-slate-700">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
                         <div>{sop.ownerDepartment}</div>
                         <div className="text-[10px] text-slate-400">{sop.ownerName}</div>
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600 tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
                         {sop.approvalDate}
                       </td>
                       <td className="px-4 py-3.5">
@@ -675,7 +759,24 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
+              {/* Status legend row */}
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-2 text-[11px] text-slate-600">
+                <span className="font-bold text-slate-700">راهنمای رنگ وضعیت:</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  سبز: پذیرفته‌شده
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-blue-700" />
+                  آبی / سرمه‌ای: در حال مصاحبه
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+                  قرمز: ردشده
+                </span>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <button

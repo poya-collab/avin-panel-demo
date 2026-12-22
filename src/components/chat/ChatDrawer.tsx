@@ -119,7 +119,7 @@ export function ChatDrawer({
         </div>
 
         {/* Thread selector pills */}
-        <div className="flex gap-2 overflow-x-auto border-b border-slate-100 bg-slate-50 px-4 py-2.5">
+        <div className="flex snap-x snap-mandatory gap-1.5 overflow-x-auto border-b border-slate-100 bg-slate-50 px-3 py-2.5">
           {threads.map((thr) => {
             const active = thr.id === activeThread?.id;
             return (
@@ -130,14 +130,14 @@ export function ChatDrawer({
                   setActiveThreadId(thr.id);
                   chatService.markThreadRead(thr.id);
                 }}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex max-w-[170px] shrink-0 snap-start items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                   active
                     ? 'bg-blue-900 text-white shadow-xs'
                     : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-sky-50'
                 }`}
               >
-                {thr.type === 'group' && <Users className="h-3 w-3" />}
-                <span>{thr.title}</span>
+                {thr.type === 'group' && <Users className="h-3 w-3 shrink-0" />}
+                <span className="truncate">{thr.title}</span>
               </button>
             );
           })}

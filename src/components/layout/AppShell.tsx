@@ -47,34 +47,41 @@ const NAV_ITEMS: Array<{
   { id: 'profile', label: 'پروفایل من', shortLabel: 'پروفایل', icon: User },
 ];
 
-const ROUTE_TITLES: Record<RouteId, { title: string; subtitle: string }> = {
+const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitle: string }> = {
   dashboard: {
     title: 'پیشخوان فرماندهی گروه دارویی اوین',
-    subtitle: 'نمای یکپارچه شاخص‌های کلیدی، رویدادها، تعاملات و چالش‌های روزانه',
+    shortTitle: 'پیشخوان اوین',
+    subtitle: 'شاخص‌های کلیدی، رویدادها و تعاملات روزانه',
   },
   news: {
     title: 'اخبار و رویدادهای سازمانی',
-    subtitle: 'آرشیو گردهمایی‌ها، نمایشگاه‌ها و کنگره‌های علمی با فیلتر تخصصی',
+    shortTitle: 'اخبار و رویدادها',
+    subtitle: 'آرشیو گردهمایی‌ها، نمایشگاه‌ها و کنگره‌های علمی',
   },
   'org-chart': {
-    title: 'چارت سازمانی پویا و چندشرکتی',
-    subtitle: 'مدیریت ساختار ۳ شرکت تابعه بدون تکرار اطلاعات پرسنل',
+    title: 'چارت سازمانی چندشرکتی',
+    shortTitle: 'چارت سازمانی',
+    subtitle: 'ساختار یکپارچه ۳ شرکت تابعه',
   },
   academy: {
-    title: 'آکادمی اوین، مرکز SOP و رزومه‌بانک',
-    subtitle: 'آموزش‌های تخصصی، کنترل نسخه مستندات و پایش متقاضیان استخدام',
+    title: 'آکادمی اوین، SOP و رزومه‌بانک',
+    shortTitle: 'آکادمی و SOP',
+    subtitle: 'آموزش‌ها، مستندات کنترل‌شده و جذب',
   },
   messages: {
     title: 'پیام‌رسان داخلی سازمان',
-    subtitle: 'گفتگوهای خصوصی و گروهی میان همکاران ۳ شرکت تابعه',
+    shortTitle: 'پیام‌ها',
+    subtitle: 'گفتگوهای خصوصی و گروهی همکاران',
   },
   'ai-hub': {
-    title: 'مرکز دستیارهای هوش مصنوعی اوین',
-    subtitle: 'دستیارهای تخصصی فروش، رگولاتوری و تضمین کیفیت و منابع انسانی',
+    title: 'مرکز هوش مصنوعی اوین',
+    shortTitle: 'هوش مصنوعی',
+    subtitle: 'دستیارهای تخصصی فروش، کیفیت و منابع انسانی',
   },
   profile: {
-    title: 'فضای شخصی و پروفایل سازمانی',
-    subtitle: 'مشاهده گواهینامه‌ها، پیشرفت آموزشی و ویرایش اطلاعات پروفایل',
+    title: 'پروفایل سازمانی من',
+    shortTitle: 'پروفایل من',
+    subtitle: 'گواهینامه‌ها، دوره‌ها و تنظیمات شخصی',
   },
 };
 
@@ -220,8 +227,8 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* Desktop Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-68 shrink-0 lg:block">
+      {/* Desktop Sidebar (compact ~232px) */}
+      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 lg:block">
         {renderSidebarContent()}
       </aside>
 
@@ -247,21 +254,22 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topbar */}
         <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-7">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 lg:px-6">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
                 aria-label="باز کردن منو"
               >
-                <Menu className="h-5 w-5" />
+                <Menu className="h-4 w-4" />
               </button>
               <div className="min-w-0">
-                <h1 className="truncate text-base font-extrabold text-slate-900 lg:text-lg">
-                  {routeMeta.title}
+                <h1 className="truncate text-sm font-bold text-slate-900 sm:text-base lg:text-lg">
+                  <span className="sm:hidden">{routeMeta.shortTitle}</span>
+                  <span className="hidden sm:inline">{routeMeta.title}</span>
                 </h1>
-                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                <p className="hidden truncate text-[11px] text-slate-500 md:block">
                   {routeMeta.subtitle}
                 </p>
               </div>
@@ -303,7 +311,7 @@ export function AppShell({
         </header>
 
         {/* Page body */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 lg:px-7 lg:py-6 lg:pb-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 py-4 pb-24 lg:px-6 lg:py-5 lg:pb-7">
           {children}
         </main>
       </div>

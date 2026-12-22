@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileText, Paperclip, Plus, Send, Users, X } from 'lucide-react';
+import { ArrowRight, FileText, Paperclip, Plus, Send, Users, X } from 'lucide-react';
 import type { ChatAttachment, PortalDatabase } from '../types';
 import { chatService } from '../services/chatService';
 import { generateId, toPersianDigits } from '../utils/persian';
@@ -14,6 +14,7 @@ interface MessagesPageProps {
 export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
   const userThreads = chatService.getThreadsForUser(db.chatThreads, currentUserId);
   const [activeThreadId, setActiveThreadId] = useState(userThreads[0]?.id ?? '');
+  const [mobileView, setMobileView] = useState<'list' | 'chat'>('list');
   const [draft, setDraft] = useState('');
   const [chatError, setChatError] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
@@ -66,17 +67,22 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
     if (!groupName.trim()) return;
     const created = chatService.createGroupThread(groupName, [currentUserId, ...selectedMembers]);
     setActiveThreadId(created.id);
+    setMobileView('chat');
     setGroupName('');
     setSelectedMembers([currentUserId]);
     setGroupModalOpen(false);
   };
 
   return (
-    <div className="grid h-[calc(100vh-12rem)] min-h-[520px] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs md:grid-cols-12 animate-fade-up">
-      {/* Threads List */}
-      <aside className="flex flex-col border-b border-slate-200 bg-slate-50/70 md:col-span-4 md:border-b-0 md:border-l">
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
-          <h2 className="text-sm font-extrabold text-slate-900">گفتگوها</h2>
+    <div className="flex h-[calc(100vh-11.5rem)] min-h-[460px] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:grid md:h-[calc(100vh-10rem)] md:grid-cols-12 animate-fade-up">
+      {/* Threads List (toggleable on mobile so zero horizontal overflow) */}
+      <aside
+        className={`${
+          mobileView === 'list' ? 'flex' : 'hidden'
+        } min-h-0 min-w-0 flex-1 flex-col bg-slate-50/70 md:col-span-4 md:flex md:border-l md:border-slate-200`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">گفتگوها</h2>
           <button
             type="button"
             onClick={() => setGroupModalOpen(true)}
@@ -98,8 +104,11 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
               <button
                 key={thr.id}
                 type="button"
-                onClick={() => setActiveThreadId(thr.id)}
-                className={`flex w-full items-center gap-3 px-4 py-3.5 text-right transition ${
+                onClick={() => {
+                  setActiveThreadId(thr.id);
+                  setMobileView('chat');
+                }}
+                className={`flex w-full min-w-0 items-center gap-3 px-4 py-3 text-right transition ${
                   active ? 'bg-white shadow-xs' : 'hover:bg-white/60'
                 }`}
               >
@@ -126,7 +135,7 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                   </p>
                 </div>
                 {thr.unreadCount > 0 && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
+                  <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-amber-400 px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
                     {toPersianDigits(thr.unreadCount)}
                   </span>
                 )}
@@ -137,29 +146,43 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
       </aside>
 
       {/* Active Chat Panel */}
-      <section className="flex min-h-0 flex-col md:col-span-8">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900">{activeThread?.title}</h3>
-            <p className="text-[11px] text-slate-500 tabular-nums">
-              {activeThread?.type === 'group'
-                ? `${toPersianDigits(activeThread.participantIds.length)} عضو فعال`
-                : 'گفتگوی خصوصی'}
-            </p>
+      <section
+        className={`${
+          mobileView === 'chat' ? 'flex' : 'hidden'
+        } min-h-0 min-w-0 flex-1 flex-col md:col-span-8 md:flex`}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-3.5 py-3 md:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileView('list')}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 md:hidden"
+              aria-label="بازگشت به لیست گفتگوها"
+            >
+              <ArrowRight className="h-4 w-4" />
+            </button>
+            <div className="min-w-0">
+              <h3 className="truncate text-sm font-bold text-slate-900">{activeThread?.title}</h3>
+              <p className="text-[11px] text-slate-500 tabular-nums">
+                {activeThread?.type === 'group'
+                  ? `${toPersianDigits(activeThread.participantIds.length)} عضو فعال`
+                  : 'گفتگوی خصوصی'}
+              </p>
+            </div>
           </div>
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+          <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 sm:inline-flex">
             پیوست فایل دمو فعال
           </span>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-5">
+        <div className="flex-1 space-y-3 overflow-y-auto bg-slate-50/40 p-3.5 md:p-5">
           {threadMessages.map((msg) => {
             const isMe = msg.senderId === currentUserId;
             const sender = db.employees.find((e) => e.id === msg.senderId);
             return (
               <div
                 key={msg.id}
-                className={`flex items-end gap-2.5 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
+                className={`flex min-w-0 items-end gap-2 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
               >
                 {!isMe && (
                   <Avatar
@@ -169,7 +192,7 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                   />
                 )}
                 <div
-                  className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-xs leading-6 shadow-xs ${
+                  className={`max-w-[82%] min-w-0 break-words rounded-2xl px-3.5 py-2.5 text-xs leading-6 shadow-xs md:max-w-[75%] md:px-4 ${
                     isMe
                       ? 'rounded-bl-md bg-slate-900 text-white'
                       : 'rounded-br-md border border-slate-200 bg-white text-slate-800'
@@ -183,7 +206,7 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                   <p>{msg.text}</p>
                   {msg.attachment && (
                     <div
-                      className={`mt-2 flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
+                      className={`mt-2 flex min-w-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
                         isMe ? 'bg-white/10 text-sky-100' : 'bg-slate-100 text-slate-700'
                       }`}
                     >
@@ -205,14 +228,16 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
           })}
         </div>
 
-        <div className="border-t border-slate-200 bg-white p-3.5">
+        <div className="min-w-0 border-t border-slate-200 bg-white p-2.5 md:p-3.5">
           {pendingAttachment && (
-            <div className="mb-2 flex items-center justify-between rounded-xl bg-sky-50 px-3 py-1.5 text-xs text-blue-900">
-              <span className="flex items-center gap-1.5 truncate">
-                <FileText className="h-3.5 w-3.5" />
-                {pendingAttachment.fileName} ({pendingAttachment.sizeLabel})
+            <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-sky-50 px-3 py-1.5 text-xs text-blue-900">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {pendingAttachment.fileName} ({pendingAttachment.sizeLabel})
+                </span>
               </span>
-              <button type="button" onClick={() => setPendingAttachment(null)}>
+              <button type="button" onClick={() => setPendingAttachment(null)} className="shrink-0">
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -222,7 +247,7 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
               {chatError}
             </p>
           )}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5 md:gap-2">
             <input
               ref={fileRef}
               type="file"
@@ -245,12 +270,12 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                 if (e.key === 'Enter') handleSend();
               }}
               placeholder="پیام خود را بنویسید..."
-              className="h-10 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white md:px-4"
             />
             <button
               type="button"
               onClick={handleSend}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-blue-900"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-bold text-white hover:bg-blue-900 md:px-4"
             >
               <Send className="h-3.5 w-3.5" />
               <span>ارسال</span>

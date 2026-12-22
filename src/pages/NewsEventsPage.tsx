@@ -146,12 +146,29 @@ export function NewsEventsPage({ db, activeRole }: NewsEventsPageProps) {
       {/* Filters Header */}
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Filter className="h-4 w-4 text-blue-900" />
-            <h2 className="text-sm font-extrabold text-slate-900">فیلتر تخصصی اخبار و رویدادها</h2>
+            <h2 className="text-sm font-bold text-slate-900">فیلتر اخبار و رویدادها</h2>
             <Badge tone="ice" className="tabular-nums">
               {formatNumberFa(filtered.length)} مورد
             </Badge>
+            {(query.trim() !== '' ||
+              yearFilter !== 'all' ||
+              typeFilter !== 'all' ||
+              pharmaFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setYearFilter('all');
+                  setTypeFilter('all');
+                  setPharmaFilter('all');
+                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
+              >
+                پاک کردن فیلترها
+              </button>
+            )}
           </div>
           {canManage && (
             <button

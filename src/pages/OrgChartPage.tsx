@@ -289,8 +289,10 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                   <SubsidiaryMark brand={brand} size="sm" />
                   <span>{brand.nameFa}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                      active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                      active
+                        ? 'bg-white text-slate-900'
+                        : 'bg-white text-slate-600 ring-1 ring-slate-200'
                     }`}
                   >
                     {toPersianDigits(memberCount)}
@@ -329,7 +331,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="جستجوی سریع نام فرد، سمت یا دپارتمان (ذره بین)..."
+              placeholder="جستجوی نام همکار یا دپارتمان..."
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3.5 text-xs outline-none focus:border-blue-900 focus:bg-white"
             />
           </div>
@@ -423,6 +425,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
               e.memberships.some((m) => m.departmentId === dept.id),
             );
             const head = db.employees.find((e) => e.id === dept.headEmployeeId);
+            const otherMembers = head ? members.filter((e) => e.id !== head.id) : members;
             const childCount = companyDepts.filter((d) => d.parentDepartmentId === dept.id).length;
 
             return (
@@ -478,40 +481,57 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                 <p className="mt-2.5 text-xs leading-5 text-slate-600">{dept.description}</p>
 
                 {head && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenEmployeeProfile(head.id)}
-                    className="mt-3 flex items-center gap-2.5 rounded-2xl bg-slate-50 p-2.5 text-right transition hover:bg-sky-50"
-                  >
-                    <Avatar
-                      initials={head.avatarInitials}
-                      colorClass={head.avatarColor}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-semibold text-slate-400">مسئول دپارتمان</div>
-                      <div className="truncate text-xs font-bold text-slate-900">
-                        {head.fullName}
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-slate-50 p-2.5 transition hover:bg-sky-50">
+                    <button
+                      type="button"
+                      onClick={() => onOpenEmployeeProfile(head.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
+                    >
+                      <Avatar
+                        initials={head.avatarInitials}
+                        colorClass={head.avatarColor}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold text-slate-400">
+                          مسئول دپارتمان
+                        </div>
+                        <div className="truncate text-xs font-bold text-slate-900">
+                          {head.fullName}
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => openEditEmployee(head)}
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-blue-900"
+                        aria-label="ویرایش مسئول دپارتمان"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 <div className="mt-4 flex-1 border-t border-slate-100 pt-3">
                   <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500">
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <Users className="h-3.5 w-3.5" />
-                      اعضای فعال ({toPersianDigits(members.length)})
+                      {head ? 'سایر اعضای فعال' : 'اعضای فعال'} (
+                      {toPersianDigits(otherMembers.length)})
                     </span>
                   </div>
 
-                  {members.length === 0 ? (
+                  {otherMembers.length === 0 ? (
                     <p className="text-[11px] text-slate-400">
-                      عضوی به این دپارتمان اختصاص نیافته است.
+                      {head
+                        ? 'در حال حاضر عضو دیگری در این دپارتمان ثبت نشده است.'
+                        : 'عضوی به این دپارتمان اختصاص نیافته است.'}
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {members.map((emp) => {
+                      {otherMembers.map((emp) => {
                         const membership = emp.memberships.find((m) => m.departmentId === dept.id);
                         const isMultiCompany = emp.memberships.length > 1;
                         return (

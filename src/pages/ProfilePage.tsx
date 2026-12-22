@@ -36,9 +36,16 @@ export function ProfilePage({ db, currentUser, onOpenPublicProfile }: ProfilePag
       });
       return;
     }
-    orgService.updateOwnProfile(currentUser.id, parsed.data);
-    setStatusMsg({ type: 'ok', text: 'تغییرات فضای شخصی شما با موفقیت ذخیره شد.' });
-    setTimeout(() => setStatusMsg(null), 3500);
+    try {
+      orgService.updateOwnProfile(currentUser.id, parsed.data);
+      setStatusMsg({ type: 'ok', text: 'تغییرات فضای شخصی شما با موفقیت ذخیره شد.' });
+      setTimeout(() => setStatusMsg(null), 3500);
+    } catch (err) {
+      setStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'خطا در ذخیره‌سازی تغییرات',
+      });
+    }
   };
 
   return (

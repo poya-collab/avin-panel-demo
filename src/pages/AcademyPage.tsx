@@ -25,7 +25,7 @@ import type {
   UserRole,
 } from '../types';
 import { academyService } from '../services/academyService';
-import { canAccessResumeBank, hasPermission } from '../utils/permissions';
+import { canAccessResumeBank, canViewRestrictedCourses, hasPermission } from '../utils/permissions';
 import { formatDurationFa, formatNumberFa, toPersianDigits } from '../utils/persian';
 import { courseSchema, sopSchema, type CourseInput, type SopInput } from '../utils/schemas';
 import { Badge } from '../components/ui/Badge';
@@ -71,6 +71,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
   const [activeTab, setActiveTab] = useState<'courses' | 'sops' | 'resumes'>('courses');
   const canManage = hasPermission(activeRole, 'academy:manage');
   const canViewResumes = canAccessResumeBank(activeRole);
+  const canViewRestricted = canViewRestrictedCourses(activeRole);
 
   // Courses state
   const [courseCat, setCourseCat] = useState<CourseCategory | 'all'>('all');
@@ -117,6 +118,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
   const [editingCandidate, setEditingCandidate] = useState<Candidate | null>(null);
   const [candStatusDraft, setCandStatusDraft] = useState<CandidateStatus>('interviewing');
   const [candNotesDraft, setCandNotesDraft] = useState('');
+  const [candError, setCandError] = useState('');
 
   const filteredCourses = useMemo(() => {
     const q = courseQuery.trim().toLowerCase();
@@ -162,6 +164,9 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
     : null;
 
   const openCourseDetail = (course: Course) => {
+    if (course.isRestricted && !canViewRestricted) {
+      return;
+    }
     academyService.incrementCourseView(course.id);
     setSelectedCourse(course);
   };
@@ -272,12 +277,18 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
     setEditingCandidate(cand);
     setCandStatusDraft(cand.status);
     setCandNotesDraft(cand.interviewNotes);
+    setCandError('');
   };
 
   const handleCandidateSave = () => {
     if (!editingCandidate) return;
-    academyService.updateCandidate(editingCandidate.id, candStatusDraft, candNotesDraft);
-    setEditingCandidate(null);
+    try {
+      academyService.updateCandidate(editingCandidate.id, candStatusDraft, candNotesDraft);
+      setCandError('');
+      setEditingCandidate(null);
+    } catch (err) {
+      setCandError(err instanceof Error ? err.message : 'یادداشت ارزیابی نامعتبر است.');
+    }
   };
 
   return (
@@ -459,27 +470,36 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                     </div>
 
                     <div className="mt-4 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openCourseDetail(course)}
-                        className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
-                      >
-                        مشاهده و جزئیات
-                      </button>
-                      <div className="flex items-center gap-1">
+                      {course.isRestricted && !canViewRestricted ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-[11px] font-bold text-slate-500">
+                          <Lock className="h-3.5 w-3.5" />
+                          دسترسی ویژه مدیران / واحد تخصصی
+                        </span>
+                      ) : (
                         <button
                           type="button"
-                          onClick={() =>
-                            academyService.toggleCourseCompleted(course.id, currentUserId)
-                          }
-                          className={`rounded-xl border px-3 py-2 text-[11px] font-bold transition ${
-                            isCompleted
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                          }`}
+                          onClick={() => openCourseDetail(course)}
+                          className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
                         >
-                          {isCompleted ? 'تکمیل شد' : 'ثبت دیده شده'}
+                          مشاهده و جزئیات
                         </button>
+                      )}
+                      <div className="flex items-center gap-1">
+                        {(!course.isRestricted || canViewRestricted) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              academyService.toggleCourseCompleted(course.id, currentUserId)
+                            }
+                            className={`rounded-xl border px-3 py-2 text-[11px] font-bold transition ${
+                              isCompleted
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                            }`}
+                          >
+                            {isCompleted ? 'تکمیل شد' : 'ثبت دیده شده'}
+                          </button>
+                        )}
                         {canManage && (
                           <>
                             <button
@@ -1128,6 +1148,12 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
+
+            {candError && (
+              <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
+                {candError}
+              </p>
+            )}
 
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <button

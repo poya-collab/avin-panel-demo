@@ -4,8 +4,19 @@ import { chatMessageSchema } from '../utils/schemas';
 import { dataStore } from './dataStore';
 
 export const chatService = {
+  getThreadsForUser(threads: ChatThread[], userId: string): ChatThread[] {
+    return threads.filter((t) => t.participantIds.includes(userId));
+  },
+
   ensureDirectThread(currentUserId: string, targetEmployeeId: string): ChatThread {
+    if (!targetEmployeeId || currentUserId === targetEmployeeId) {
+      throw new Error('امکان ایجاد گفتگوی خصوصی با خودتان وجود ندارد.');
+    }
     const db = dataStore.getState();
+    const target = db.employees.find((e) => e.id === targetEmployeeId);
+    if (!target) {
+      throw new Error('همکار مورد نظر یافت نشد.');
+    }
     const existing = db.chatThreads.find(
       (t) =>
         t.type === 'direct' &&
@@ -14,10 +25,9 @@ export const chatService = {
     );
     if (existing) return existing;
 
-    const target = db.employees.find((e) => e.id === targetEmployeeId);
     const created: ChatThread = {
       id: generateId('thr'),
-      title: target?.fullName ?? 'گفتگوی خصوصی',
+      title: target.fullName,
       type: 'direct',
       participantIds: [currentUserId, targetEmployeeId],
       unreadCount: 0,
@@ -53,6 +63,11 @@ export const chatService = {
     text: string,
     attachment?: ChatAttachment,
   ): ChatMessage {
+    const db = dataStore.getState();
+    const thread = db.chatThreads.find((t) => t.id === threadId);
+    if (!thread || !thread.participantIds.includes(senderId)) {
+      throw new Error('شما عضو این گفتگو نیستید.');
+    }
     const parsed = chatMessageSchema.parse({
       text: text.trim() || (attachment ? `پیوست فایل: ${attachment.fileName}` : ''),
     });

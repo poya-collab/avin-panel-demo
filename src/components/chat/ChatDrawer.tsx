@@ -28,16 +28,26 @@ export function ChatDrawer({
     initialThreadId ?? threads[0]?.id ?? '',
   );
   const [draft, setDraft] = useState('');
+  const [chatError, setChatError] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const appliedInitialRef = useRef<string | null | undefined>(initialThreadId);
 
+  // Only sync to `initialThreadId` when it actually changes, so manual tab switches stay sticky
   useEffect(() => {
-    if (initialThreadId) {
+    if (initialThreadId && initialThreadId !== appliedInitialRef.current) {
+      appliedInitialRef.current = initialThreadId;
       setActiveThreadId(initialThreadId);
     } else if (!activeThreadId && threads[0]) {
       setActiveThreadId(threads[0].id);
     }
   }, [initialThreadId, threads, activeThreadId]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      appliedInitialRef.current = null;
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && activeThreadId) {
@@ -53,9 +63,19 @@ export function ChatDrawer({
   const handleSend = () => {
     if (!activeThread) return;
     if (!draft.trim() && !pendingAttachment) return;
-    chatService.sendMessage(activeThread.id, currentUserId, draft, pendingAttachment ?? undefined);
-    setDraft('');
-    setPendingAttachment(null);
+    try {
+      chatService.sendMessage(
+        activeThread.id,
+        currentUserId,
+        draft,
+        pendingAttachment ?? undefined,
+      );
+      setDraft('');
+      setChatError('');
+      setPendingAttachment(null);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'خطا در ارسال پیام');
+    }
   };
 
   const handleMockAttach = (file: File | undefined) => {
@@ -201,6 +221,11 @@ export function ChatDrawer({
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+          )}
+          {chatError && (
+            <p className="mb-2 rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] font-medium text-orange-800">
+              {chatError}
+            </p>
           )}
           <div className="flex items-center gap-2">
             <input

@@ -24,6 +24,13 @@ dist-ssr
 *.docx
 *.doc
 *.pdf
+*.csv
+*.xlsm
+*.pptx
+*.zip
+*.sql
+*.pem
+*.key
 لوگو/
 
 # Editor & OS files

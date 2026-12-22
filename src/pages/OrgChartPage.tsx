@@ -5,7 +5,7 @@ import { getCompanyBrand } from '../data/brandConfig';
 import { AVATAR_PALETTE } from '../data/seed';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { orgService } from '../services/orgService';
-import { canManageOrgStructure, ROLE_LABELS } from '../utils/permissions';
+import { canAssignRole, canManageOrgStructure, ROLE_LABELS } from '../utils/permissions';
 import { toPersianDigits } from '../utils/persian';
 import {
   departmentSchema,
@@ -52,6 +52,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
     colorTone: 'blue',
   });
   const [deptError, setDeptError] = useState('');
+  const [deptActionError, setDeptActionError] = useState('');
 
   // Employee CRUD modal state
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -145,12 +146,31 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
       setDeptError(parsed.error.issues[0]?.message ?? 'اطلاعات دپارتمان نامعتبر است');
       return;
     }
-    if (editingDeptId) {
-      orgService.updateDepartment(editingDeptId, parsed.data);
-    } else {
-      orgService.addDepartment(parsed.data);
+    try {
+      if (editingDeptId) {
+        orgService.updateDepartment(editingDeptId, parsed.data);
+      } else {
+        orgService.addDepartment(parsed.data);
+      }
+      setDeptError('');
+      setDeptModalOpen(false);
+    } catch (err) {
+      setDeptError(err instanceof Error ? err.message : 'خطا در ذخیره‌سازی دپارتمان');
     }
-    setDeptModalOpen(false);
+  };
+
+  const handleDeleteDept = (dept: Department) => {
+    const confirmed = window.confirm(
+      `آیا از حذف دپارتمان «${dept.name}» مطمئن هستید؟ در صورت وجود عضو یا زیرمجموعه، حذف انجام نخواهد شد.`,
+    );
+    if (!confirmed) return;
+    try {
+      orgService.deleteDepartment(dept.id);
+      if (focusedDeptId === dept.id) setFocusedDeptId(null);
+      setDeptActionError('');
+    } catch (err) {
+      setDeptActionError(err instanceof Error ? err.message : 'امکان حذف دپارتمان وجود ندارد.');
+    }
   };
 
   const openAddEmployee = () => {
@@ -209,12 +229,17 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
       setEmpError(parsed.error.issues[0]?.message ?? 'اطلاعات همکار نامعتبر است');
       return;
     }
-    if (editingEmpId) {
-      orgService.updateEmployee(editingEmpId, parsed.data);
-    } else {
-      orgService.addEmployee(parsed.data);
+    try {
+      if (editingEmpId) {
+        orgService.updateEmployee(editingEmpId, parsed.data, activeRole);
+      } else {
+        orgService.addEmployee(parsed.data, activeRole);
+      }
+      setEmpError('');
+      setEmpModalOpen(false);
+    } catch (err) {
+      setEmpError(err instanceof Error ? err.message : 'خطا در ذخیره‌سازی اطلاعات همکار');
     }
-    setEmpModalOpen(false);
   };
 
   const addMembershipRow = () => {
@@ -371,6 +396,20 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
         </span>
       </div>
 
+      {/* Department action error banner */}
+      {deptActionError && (
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-2.5 text-xs font-medium text-orange-800">
+          <span>{deptActionError}</span>
+          <button
+            type="button"
+            onClick={() => setDeptActionError('')}
+            className="text-[11px] font-bold underline"
+          >
+            بستن
+          </button>
+        </div>
+      )}
+
       {/* Department Grid / Tree */}
       {visibleDepartments.length === 0 ? (
         <EmptyState
@@ -426,7 +465,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                       </button>
                       <button
                         type="button"
-                        onClick={() => orgService.deleteDepartment(dept.id)}
+                        onClick={() => handleDeleteDept(dept)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
                         aria-label="حذف دپارتمان"
                       >
@@ -719,11 +758,13 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                 onChange={(e) => setEmpForm({ ...empForm, systemRole: e.target.value as UserRole })}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
               >
-                {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
-                  <option key={role} value={role}>
-                    {ROLE_LABELS[role]}
-                  </option>
-                ))}
+                {(Object.keys(ROLE_LABELS) as UserRole[])
+                  .filter((role) => canAssignRole(activeRole, role) || role === empForm.systemRole)
+                  .map((role) => (
+                    <option key={role} value={role}>
+                      {ROLE_LABELS[role]}
+                    </option>
+                  ))}
               </select>
             </div>
             <div>
@@ -838,16 +879,38 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                       type="button"
                       disabled={empForm.memberships.length <= 1}
                       onClick={() =>
-                        setEmpForm((prev) => ({
-                          ...prev,
-                          memberships: prev.memberships.filter((_, i) => i !== idx),
-                        }))
+                        setEmpForm((prev) => {
+                          const next = prev.memberships.filter((_, i) => i !== idx);
+                          if (next.length > 0 && !next.some((r) => r.isPrimary)) {
+                            next[0] = { ...next[0], isPrimary: true };
+                          }
+                          return { ...prev, memberships: next };
+                        })
                       }
                       className="inline-flex h-9 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-30 sm:col-span-1"
                       aria-label="حذف عضویت"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
+
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 sm:col-span-12">
+                      <input
+                        type="radio"
+                        name="primary-membership"
+                        checked={m.isPrimary}
+                        onChange={() =>
+                          setEmpForm((prev) => ({
+                            ...prev,
+                            memberships: prev.memberships.map((row, i) => ({
+                              ...row,
+                              isPrimary: i === idx,
+                            })),
+                          }))
+                        }
+                        className="h-3.5 w-3.5 accent-blue-900"
+                      />
+                      <span>فعالیت اصلی همکار در این شرکت</span>
+                    </label>
                   </div>
                 );
               })}

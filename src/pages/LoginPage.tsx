@@ -10,7 +10,7 @@ import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 interface LoginPageProps {
   companies: Company[];
   onDemoLogin: () => void;
-  onEmailLogin: (email: string) => void;
+  onEmailLogin: (email: string) => string | null;
 }
 
 export function LoginPage({ companies, onDemoLogin, onEmailLogin }: LoginPageProps) {
@@ -28,8 +28,8 @@ export function LoginPage({ companies, onDemoLogin, onEmailLogin }: LoginPagePro
       setError(result.error.issues[0]?.message ?? 'اطلاعات ورود نامعتبر است');
       return;
     }
-    setError('');
-    onEmailLogin(result.data.email);
+    const loginErr = onEmailLogin(result.data.email);
+    setError(loginErr ?? '');
   };
 
   return (

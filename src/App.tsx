@@ -13,6 +13,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { authService } from './services/authService';
 import { chatService } from './services/chatService';
 import { dataStore } from './services/dataStore';
+import { hasPermission } from './utils/permissions';
 import type { PortalDatabase, RouteId, UserRole, UserSession } from './types';
 
 const VALID_ROUTES: RouteId[] = [
@@ -69,11 +70,15 @@ export function App() {
     showToast('خوش آمدید! وارد نسخه دموی مدیریتی شدید.');
   };
 
-  const handleEmailLogin = (email: string) => {
-    const next = authService.loginWithEmail(email);
-    setSession(next);
+  const handleEmailLogin = (email: string): string | null => {
+    const result = authService.loginWithEmail(email);
+    if (!result.session) {
+      return result.error ?? 'کاربری با این ایمیل سازمانی یافت نشد.';
+    }
+    setSession(result.session);
     navigate('dashboard');
     showToast('ورود به پورتال با موفقیت انجام شد.');
+    return null;
   };
 
   const handleLogout = () => {
@@ -91,21 +96,47 @@ export function App() {
   };
 
   const handleResetDemo = () => {
+    if (!session || !hasPermission(session.role, 'demo:reset')) {
+      showToast('فقط مدیر سیستم مجاز به بازنشانی داده‌های دمو است.');
+      return;
+    }
+    const confirmed = window.confirm(
+      'آیا از بازنشانی همه داده‌های دمو به حالت اولیه مطمئن هستید؟ تمامی تغییرات ذخیره‌شده پاک خواهند شد.',
+    );
+    if (!confirmed) return;
     dataStore.resetDemoData();
     showToast('داده‌های دمو با موفقیت به حالت اولیه بازنشانی شدند.');
   };
 
-  const currentUser =
-    (session && db.employees.find((e) => e.id === session.employeeId)) || db.employees[0];
+  const currentUser = session
+    ? (db.employees.find((e) => e.id === session.employeeId) ?? null)
+    : null;
+
+  // Fail-closed: if the signed-in employee record was deleted, clear session & redirect
+  useEffect(() => {
+    if (session && !currentUser) {
+      authService.logout();
+      setSession(null);
+      setChatDrawerOpen(false);
+      setProfileModalEmployeeId(null);
+      window.location.hash = '#/login';
+    }
+  }, [session, currentUser]);
 
   const handleStartDirectChat = (targetEmployeeId: string) => {
-    const thread = chatService.ensureDirectThread(currentUser.id, targetEmployeeId);
-    setProfileModalEmployeeId(null);
-    setChatInitialThreadId(thread.id);
-    setChatDrawerOpen(true);
+    if (!currentUser) return;
+    try {
+      const thread = chatService.ensureDirectThread(currentUser.id, targetEmployeeId);
+      setProfileModalEmployeeId(null);
+      setChatInitialThreadId(thread.id);
+      setChatDrawerOpen(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'امکان شروع گفتگو وجود ندارد.');
+    }
   };
 
   const handleStartGroupChat = (targetEmployeeId: string) => {
+    if (!currentUser) return;
     const target = db.employees.find((e) => e.id === targetEmployeeId);
     const thread = chatService.createGroupThread(`همکاری با ${target?.fullName ?? 'همکار'}`, [
       currentUser.id,
@@ -116,7 +147,7 @@ export function App() {
     setChatDrawerOpen(true);
   };
 
-  if (!session) {
+  if (!session || !currentUser) {
     return (
       <LoginPage
         companies={db.companies}
@@ -126,7 +157,8 @@ export function App() {
     );
   }
 
-  const unreadChatCount = db.chatThreads.reduce((sum, t) => sum + t.unreadCount, 0);
+  const visibleChatThreads = chatService.getThreadsForUser(db.chatThreads, currentUser.id);
+  const unreadChatCount = visibleChatThreads.reduce((sum, t) => sum + t.unreadCount, 0);
   const inspectedEmployee = profileModalEmployeeId
     ? (db.employees.find((e) => e.id === profileModalEmployeeId) ?? null)
     : null;
@@ -181,7 +213,7 @@ export function App() {
       <ChatDrawer
         isOpen={chatDrawerOpen}
         onClose={() => setChatDrawerOpen(false)}
-        threads={db.chatThreads}
+        threads={visibleChatThreads}
         messages={db.chatMessages}
         employees={db.employees}
         currentUserId={currentUser.id}

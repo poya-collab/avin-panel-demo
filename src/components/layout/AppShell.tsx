@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Employee, RouteId, UserRole } from '../../types';
-import { ROLE_LABELS } from '../../utils/permissions';
+import { hasPermission, ROLE_LABELS } from '../../utils/permissions';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from './BrandLogo';
@@ -191,17 +191,19 @@ export function AppShell({
 
       {/* Footer actions */}
       <div className="space-y-1.5 border-t border-white/10 p-3">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileMenuOpen(false);
-            onResetDemo();
-          }}
-          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-amber-300"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>بازنشانی داده‌های دمو</span>
-        </button>
+        {hasPermission(activeRole, 'demo:reset') && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onResetDemo();
+            }}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-amber-300"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>بازنشانی داده‌های دمو</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={onLogout}

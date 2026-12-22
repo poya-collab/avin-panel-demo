@@ -12,9 +12,11 @@ import type { UserRole } from '../types';
 
 export type Permission =
   | 'org:manage'
+  | 'role:assign_admin'
   | 'events:manage'
   | 'academy:manage'
   | 'sop:manage'
+  | 'course:restricted_view'
   | 'resume_bank:view'
   | 'resume_bank:edit'
   | 'profile:edit_own'
@@ -25,9 +27,11 @@ export type Permission =
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   admin: [
     'org:manage',
+    'role:assign_admin',
     'events:manage',
     'academy:manage',
     'sop:manage',
+    'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
     'profile:edit_own',
@@ -36,28 +40,26 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'demo:reset',
   ],
   manager: [
-    'org:manage',
     'events:manage',
     'academy:manage',
     'sop:manage',
+    'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
-    'demo:reset',
   ],
   hr: [
     'org:manage',
-    'events:manage',
     'academy:manage',
     'sop:manage',
+    'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
-    'demo:reset',
   ],
   employee: ['profile:edit_own', 'ai_hub:access', 'chat:access'],
 };
@@ -77,8 +79,20 @@ export function canAccessResumeBank(role: UserRole): boolean {
   return hasPermission(role, 'resume_bank:view');
 }
 
+export function canViewRestrictedCourses(role: UserRole): boolean {
+  return hasPermission(role, 'course:restricted_view');
+}
+
 export function canManageOrgStructure(role: UserRole): boolean {
   return hasPermission(role, 'org:manage');
+}
+
+export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {
+  if (!canManageOrgStructure(actorRole)) return false;
+  if (targetRole === 'admin') {
+    return hasPermission(actorRole, 'role:assign_admin');
+  }
+  return true;
 }
 
 export function canManageContent(role: UserRole): boolean {

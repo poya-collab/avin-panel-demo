@@ -12,15 +12,17 @@ interface MessagesPageProps {
 }
 
 export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
-  const [activeThreadId, setActiveThreadId] = useState(db.chatThreads[0]?.id ?? '');
+  const userThreads = chatService.getThreadsForUser(db.chatThreads, currentUserId);
+  const [activeThreadId, setActiveThreadId] = useState(userThreads[0]?.id ?? '');
   const [draft, setDraft] = useState('');
+  const [chatError, setChatError] = useState('');
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<string[]>([currentUserId]);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const activeThread = db.chatThreads.find((t) => t.id === activeThreadId) ?? db.chatThreads[0];
+  const activeThread = userThreads.find((t) => t.id === activeThreadId) ?? userThreads[0];
   const threadMessages = db.chatMessages.filter((m) => m.threadId === activeThread?.id);
 
   useEffect(() => {
@@ -32,9 +34,19 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
   const handleSend = () => {
     if (!activeThread) return;
     if (!draft.trim() && !pendingAttachment) return;
-    chatService.sendMessage(activeThread.id, currentUserId, draft, pendingAttachment ?? undefined);
-    setDraft('');
-    setPendingAttachment(null);
+    try {
+      chatService.sendMessage(
+        activeThread.id,
+        currentUserId,
+        draft,
+        pendingAttachment ?? undefined,
+      );
+      setDraft('');
+      setChatError('');
+      setPendingAttachment(null);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'خطا در ارسال پیام');
+    }
   };
 
   const handleFile = (file: File | undefined) => {
@@ -76,7 +88,7 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
         </div>
 
         <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
-          {db.chatThreads.map((thr) => {
+          {userThreads.map((thr) => {
             const active = thr.id === activeThread?.id;
             const lastMsg = [...db.chatMessages].reverse().find((m) => m.threadId === thr.id);
             const otherEmpId = thr.participantIds.find((id) => id !== currentUserId);
@@ -204,6 +216,11 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
+          )}
+          {chatError && (
+            <p className="mb-2 rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] font-medium text-orange-800">
+              {chatError}
+            </p>
           )}
           <div className="flex items-center gap-2">
             <input

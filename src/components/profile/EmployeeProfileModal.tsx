@@ -39,21 +39,32 @@ export function EmployeeProfileModal({
   onStartGroupChat,
 }: EmployeeProfileModalProps) {
   const [newPost, setNewPost] = useState('');
+  const [feedError, setFeedError] = useState('');
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
   if (!employee) return null;
 
+  const isOwnProfile = employee.id === currentUserId;
+
   const handlePublishPost = () => {
-    if (!newPost.trim()) return;
-    orgService.addProfilePost(employee.id, currentUserId, newPost);
-    setNewPost('');
+    try {
+      orgService.addProfilePost(employee.id, currentUserId, newPost);
+      setNewPost('');
+      setFeedError('');
+    } catch (err) {
+      setFeedError(err instanceof Error ? err.message : 'متن یادداشت نامعتبر است.');
+    }
   };
 
   const handleAddComment = (postId: string) => {
     const txt = commentDrafts[postId] ?? '';
-    if (!txt.trim()) return;
-    orgService.addPostComment(employee.id, postId, currentUserId, txt);
-    setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+    try {
+      orgService.addPostComment(employee.id, postId, currentUserId, txt);
+      setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
+      setFeedError('');
+    } catch (err) {
+      setFeedError(err instanceof Error ? err.message : 'متن دیدگاه نامعتبر است.');
+    }
   };
 
   return (
@@ -90,14 +101,16 @@ export function EmployeeProfileModal({
                 <Mail className="h-3.5 w-3.5 text-blue-900" />
                 <span>ایمیل Outlook</span>
               </a>
-              <button
-                type="button"
-                onClick={() => onStartDirectChat(employee.id)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-900"
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-                <span>چت خصوصی</span>
-              </button>
+              {!isOwnProfile && (
+                <button
+                  type="button"
+                  onClick={() => onStartDirectChat(employee.id)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-900"
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  <span>چت خصوصی</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onStartGroupChat(employee.id)}
@@ -219,6 +232,11 @@ export function EmployeeProfileModal({
             <span>انتشار</span>
           </button>
         </div>
+        {feedError && (
+          <p className="mb-3 rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
+            {feedError}
+          </p>
+        )}
 
         <div className="space-y-3">
           {employee.posts.length === 0 ? (

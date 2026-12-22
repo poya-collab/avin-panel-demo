@@ -22,11 +22,17 @@ export const authService = {
     return session;
   },
 
-  loginWithEmail(email: string): UserSession {
+  loginWithEmail(email: string): { session: UserSession | null; error?: string } {
     const db = dataStore.getState();
-    const matched =
-      db.employees.find((e) => e.email.toLowerCase() === email.trim().toLowerCase()) ??
-      db.employees[0];
+    const normalized = email.trim().toLowerCase();
+    const matched = db.employees.find((e) => e.email.toLowerCase() === normalized);
+    if (!matched) {
+      return {
+        session: null,
+        error:
+          'کاربری با این ایمیل سازمانی یافت نشد. برای ورود سریع از دکمه «ورود به دموی مدیریتی» استفاده کنید.',
+      };
+    }
     const session: UserSession = {
       employeeId: matched.id,
       role: matched.systemRole,
@@ -34,7 +40,7 @@ export const authService = {
       selectedCompanyId: 'all',
     };
     writeStorage(SESSION_KEY, session);
-    return session;
+    return { session };
   },
 
   switchRoleForDemo(session: UserSession, role: UserRole): UserSession {

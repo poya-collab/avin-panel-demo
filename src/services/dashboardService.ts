@@ -1,6 +1,6 @@
 import type { NewsEvent } from '../types';
 import { formatTimeNowFa, generateId } from '../utils/persian';
-import { newsEventSchema, type NewsEventInput } from '../utils/schemas';
+import { challengeCommentSchema, newsEventSchema, type NewsEventInput } from '../utils/schemas';
 import { dataStore } from './dataStore';
 
 export const dashboardService = {
@@ -37,6 +37,7 @@ export const dashboardService = {
       ...db,
       polls: db.polls.map((poll) => {
         if (poll.id !== pollId) return poll;
+        if (!poll.options.some((opt) => opt.id === optionId)) return poll;
         if (poll.votedOptionId === optionId) return poll;
 
         const prevId = poll.votedOptionId;
@@ -86,8 +87,7 @@ export const dashboardService = {
   },
 
   addChallengeComment(employeeId: string, text: string): void {
-    const trimmed = text.trim();
-    if (!trimmed) return;
+    const parsed = challengeCommentSchema.parse({ text });
     dataStore.update((db) => ({
       ...db,
       challenge: {
@@ -97,7 +97,7 @@ export const dashboardService = {
           {
             id: generateId('cc'),
             employeeId,
-            text: trimmed,
+            text: parsed.text,
             createdAt: `امروز ${formatTimeNowFa()}`,
           },
         ],

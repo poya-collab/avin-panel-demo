@@ -55,6 +55,7 @@ export function DashboardPage({
   const [drugSlideIndex, setDrugSlideIndex] = useState(0);
   const [widgetTab, setWidgetTab] = useState<'challenge' | 'polls'>('challenge');
   const [commentText, setCommentText] = useState('');
+  const [commentError, setCommentError] = useState('');
 
   const drugScopes = [
     {
@@ -95,9 +96,13 @@ export function DashboardPage({
   const challengePercent = Math.min(100, Math.round((db.challenge.totalPoints / 5000) * 100));
 
   const handleChallengeComment = () => {
-    if (!commentText.trim()) return;
-    dashboardService.addChallengeComment(currentUserId, commentText);
-    setCommentText('');
+    try {
+      dashboardService.addChallengeComment(currentUserId, commentText);
+      setCommentText('');
+      setCommentError('');
+    } catch (err) {
+      setCommentError(err instanceof Error ? err.message : 'متن نظر نامعتبر است.');
+    }
   };
 
   return (
@@ -495,6 +500,11 @@ export function DashboardPage({
                           <Send className="h-3.5 w-3.5" />
                         </button>
                       </div>
+                      {commentError && (
+                        <p className="mt-1.5 rounded-lg bg-orange-50 px-2.5 py-1 text-[11px] font-medium text-orange-800">
+                          {commentError}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

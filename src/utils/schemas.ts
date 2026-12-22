@@ -1,7 +1,21 @@
 import { z } from 'zod';
+import { toEnglishDigits } from './persian';
 
 const companyIdEnum = z.enum(['avin-darou', 'darou-darman-pars', 'donya-darou-sepehr']);
 const userRoleEnum = z.enum(['admin', 'manager', 'hr', 'employee']);
+
+const normalizedNumericString = (value: unknown) =>
+  typeof value === 'string' ? toEnglishDigits(value).trim() : value;
+
+const normalizedYearSchema = z
+  .preprocess(normalizedNumericString, z.string())
+  .pipe(z.string().regex(/^14\d{2}$/, 'سال شمسی معتبر وارد کنید (مثلاً ۱۴۰۵ یا 1405)'));
+
+const normalizedInt = (min: number, max: number, minMsg: string, maxMsg: string) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
+    z.coerce.number().int('مقدار باید عدد صحیح باشد').min(min, minMsg).max(max, maxMsg),
+  );
 
 export const departmentSchema = z.object({
   companyId: companyIdEnum,
@@ -16,13 +30,15 @@ export const departmentSchema = z.object({
 export const employeeSchema = z.object({
   fullName: z.string().trim().min(3, 'نام و نام خانوادگی الزامی است').max(80),
   email: z.string().trim().email('ایمیل سازمانی معتبر وارد کنید'),
-  phoneExt: z.string().trim().min(2, 'داخلی تلفن الزامی است').max(12),
+  phoneExt: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(z.string().min(2, 'داخلی تلفن الزامی است').max(12)),
   systemRole: userRoleEnum,
   primaryTitle: z.string().trim().min(2, 'عنوان شغلی الزامی است').max(80),
   bio: z.string().trim().max(500),
   officialJobDescription: z.string().trim().min(5, 'شرح شغل رسمی الزامی است').max(1000),
   joinDate: z.string().trim().min(8),
-  age: z.coerce.number().int().min(18, 'سن باید بین ۱۸ تا ۸۰ باشد').max(80),
+  age: normalizedInt(18, 80, 'سن باید بین ۱۸ تا ۸۰ باشد', 'سن باید بین ۱۸ تا ۸۰ باشد'),
   avatarColor: z.string().trim().min(3).max(40),
   memberships: z
     .array(
@@ -34,7 +50,29 @@ export const employeeSchema = z.object({
         activityNote: z.string().trim().max(180),
       }),
     )
-    .min(1, 'حداقل یک عضویت شرکتی باید تعریف شود'),
+    .min(1, 'حداقل یک عضویت شرکتی باید تعریف شود')
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      let hasPrimary = false;
+      items.forEach((m, index) => {
+        const key = `${m.companyId}:${m.departmentId}`;
+        if (seen.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [index, 'departmentId'],
+            message: 'عضویت تکراری در یک دپارتمان و شرکت مجاز نیست',
+          });
+        }
+        seen.add(key);
+        if (m.isPrimary) hasPrimary = true;
+      });
+      if (!hasPrimary) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'حداقل یک عضویت باید به‌عنوان فعالیت اصلی انتخاب شود',
+        });
+      }
+    }),
 });
 
 export const profileUpdateSchema = z.object({
@@ -47,10 +85,7 @@ export const newsEventSchema = z.object({
   title: z.string().trim().min(4, 'عنوان رویداد الزامی است').max(120),
   summary: z.string().trim().min(10, 'خلاصه کوتاه الزامی است').max(260),
   content: z.string().trim().min(10, 'شرح کامل رویداد الزامی است').max(2000),
-  year: z
-    .string()
-    .trim()
-    .regex(/^14\d{2}$/, 'سال شمسی معتبر وارد کنید (مثلاً 1405)'),
+  year: normalizedYearSchema,
   dateLabel: z.string().trim().min(3, 'تاریخ نمایشی الزامی است').max(40),
   location: z.string().trim().min(2, 'محل برگزاری الزامی است').max(80),
   eventType: z.enum(['گردهمایی', 'نمایشگاه', 'کنگره علمی', 'خبر سازمانی', 'آموزشی']),
@@ -64,7 +99,7 @@ export const newsEventSchema = z.object({
   companyId: z.union([companyIdEnum, z.literal('group')]),
   bannerTone: z.enum(['navy', 'ocean', 'sage', 'amber']),
   featured: z.boolean(),
-  attendeesCount: z.coerce.number().int().min(0).max(50000),
+  attendeesCount: normalizedInt(0, 50000, 'تعداد حاضرین منفی مجاز نیست', 'حداکثر ۵۰,۰۰۰ نفر'),
 });
 
 export const courseSchema = z.object({
@@ -73,7 +108,7 @@ export const courseSchema = z.object({
   category: z.enum(['probation', 'general', 'department', 'finance_matrix']),
   departmentTag: z.string().trim().min(2, 'نام دپارتمان یا حوزه الزامی است').max(60),
   instructor: z.string().trim().min(2, 'نام مدرس الزامی است').max(80),
-  durationMinutes: z.coerce.number().int().min(5, 'حداقل ۵ دقیقه').max(3000),
+  durationMinutes: normalizedInt(5, 3000, 'حداقل ۵ دقیقه', 'حداکثر ۳,۰۰۰ دقیقه'),
   level: z.enum(['مقدماتی', 'متوسط', 'پیشرفته']),
   isMandatory: z.boolean(),
   isRestricted: z.boolean(),
@@ -100,11 +135,43 @@ export const sopSchema = z.object({
 
 export const candidateUpdateSchema = z.object({
   status: z.enum(['accepted', 'rejected', 'interviewing']),
-  interviewNotes: z.string().trim().max(1000),
+  interviewNotes: z
+    .string()
+    .trim()
+    .min(3, 'یادداشت ارزیابی باید حداقل ۳ کاراکتر باشد')
+    .max(1000, 'حداکثر ۱۰۰۰ کاراکتر مجاز است'),
 });
 
 export const chatMessageSchema = z.object({
-  text: z.string().trim().min(1, 'متن پیام نمی‌تواند خالی باشد').max(1500),
+  text: z
+    .string()
+    .trim()
+    .min(1, 'متن پیام نمی‌تواند خالی باشد')
+    .max(1500, 'حداکثر ۱۵۰۰ کاراکتر برای هر پیام مجاز است'),
+});
+
+export const profilePostSchema = z.object({
+  content: z
+    .string()
+    .trim()
+    .min(3, 'متن یادداشت باید حداقل ۳ کاراکتر باشد')
+    .max(800, 'حداکثر ۸۰۰ کاراکتر مجاز است'),
+});
+
+export const postCommentSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(2, 'متن دیدگاه باید حداقل ۲ کاراکتر باشد')
+    .max(400, 'حداکثر ۴۰۰ کاراکتر مجاز است'),
+});
+
+export const challengeCommentSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(2, 'متن نظر باید حداقل ۲ کاراکتر باشد')
+    .max(400, 'حداکثر ۴۰۰ کاراکتر مجاز است'),
 });
 
 export const loginSchema = z.object({

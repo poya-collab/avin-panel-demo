@@ -1,0 +1,636 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Edit3, Filter, Pill, Plus, Search, Trash2 } from 'lucide-react';
+import type {
+  CompanyId,
+  DrugRecord,
+  DrugStatus,
+  DrugType,
+  PortalDatabase,
+  UserRole,
+} from '../types';
+import { getCompanyBrand } from '../data/brandConfig';
+import { portfolioService } from '../services/portfolioService';
+import { canManagePortfolio } from '../utils/permissions';
+import { formatNumberFa, toPersianDigits } from '../utils/persian';
+import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
+import { SubsidiaryIcon } from '../components/layout/SubsidiaryIcon';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+
+interface PortfolioPageProps {
+  db: PortalDatabase;
+  activeRole: UserRole;
+  activeCompanyId: CompanyId | 'all';
+  initialTypeFilter?: DrugType | 'all';
+  onCompanyFilterChange: (companyId: CompanyId | 'all') => void;
+  onNotify: (msg: string) => void;
+}
+
+const THERAPEUTIC_CATEGORIES: DrugRecord['therapeuticCategory'][] = [
+  'انکولوژی',
+  'قلبی و عروقی',
+  'اعصاب و روان',
+  'ایمونولوژی',
+  'عمومی و تخصصی',
+];
+
+export function PortfolioPage({
+  db,
+  activeRole,
+  activeCompanyId,
+  initialTypeFilter = 'all',
+  onCompanyFilterChange,
+  onNotify,
+}: PortfolioPageProps) {
+  const canManage = canManagePortfolio(activeRole);
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<DrugType | 'all'>(initialTypeFilter);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<DrugStatus | 'all'>('all');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formError, setFormError] = useState('');
+  const [form, setForm] = useState<DrugRecordInput>({
+    nameFa: '',
+    genericName: '',
+    therapeuticCategory: 'قلبی و عروقی',
+    drugType: 'تولیدی',
+    companyId: activeCompanyId === 'all' ? 'avin-darou' : activeCompanyId,
+    licenseCode: 'AVN-IRC-9001',
+    dosageForm: 'قرص',
+    status: 'فعال',
+    expiryJalali: '1408/09/15',
+  });
+
+  const scopedAll = useMemo(
+    () =>
+      activeCompanyId === 'all'
+        ? db.drugPortfolio
+        : db.drugPortfolio.filter((d) => d.companyId === activeCompanyId),
+    [db.drugPortfolio, activeCompanyId],
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return scopedAll.filter((d) => {
+      if (typeFilter !== 'all' && d.drugType !== typeFilter) return false;
+      if (categoryFilter !== 'all' && d.therapeuticCategory !== categoryFilter) return false;
+      if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (
+        q &&
+        !`${d.nameFa} ${d.genericName} ${d.licenseCode} ${d.dosageForm}`.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [scopedAll, query, typeFilter, categoryFilter, statusFilter]);
+
+  const producedCount = scopedAll.filter((d) => d.drugType === 'تولیدی').length;
+  const importedCount = scopedAll.filter((d) => d.drugType === 'وارداتی').length;
+  const renewingCount = scopedAll.filter((d) => d.status === 'در حال تمدید').length;
+
+  const hasFilters =
+    query.trim() !== '' ||
+    typeFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    statusFilter !== 'all';
+
+  const openAdd = () => {
+    setEditingId(null);
+    setForm({
+      nameFa: '',
+      genericName: '',
+      therapeuticCategory: 'قلبی و عروقی',
+      drugType: 'تولیدی',
+      companyId: activeCompanyId === 'all' ? 'avin-darou' : activeCompanyId,
+      licenseCode: 'AVN-IRC-9001',
+      dosageForm: 'قرص',
+      status: 'فعال',
+      expiryJalali: '1408/09/15',
+    });
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const openEdit = (d: DrugRecord) => {
+    setEditingId(d.id);
+    setForm({
+      nameFa: d.nameFa,
+      genericName: d.genericName,
+      therapeuticCategory: d.therapeuticCategory,
+      drugType: d.drugType,
+      companyId: d.companyId,
+      licenseCode: d.licenseCode,
+      dosageForm: d.dosageForm,
+      status: d.status,
+      expiryJalali: d.expiryJalali,
+    });
+    setFormError('');
+    setModalOpen(true);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = drugRecordSchema.safeParse(form);
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message ?? 'اطلاعات دارو نامعتبر است');
+      return;
+    }
+    try {
+      if (editingId) {
+        portfolioService.updateDrug(editingId, parsed.data, activeRole);
+        onNotify('اطلاعات دارو به‌روزرسانی شد.');
+      } else {
+        portfolioService.addDrug(parsed.data, activeRole);
+        onNotify('محصول جدید به سبد دارویی اضافه شد.');
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'خطا در ذخیره‌سازی');
+    }
+  };
+
+  const handleDelete = (d: DrugRecord) => {
+    if (!window.confirm(`آیا از حذف «${d.nameFa}» از سبد دارویی مطمئن هستید؟`)) return;
+    try {
+      portfolioService.deleteDrug(d.id, activeRole);
+      onNotify('محصول از سبد دارویی حذف شد.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'خطا در حذف محصول');
+    }
+  };
+
+  return (
+    <div className="space-y-4 animate-fade-up">
+      {/* KPI strip (clicking filters the portfolio) */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => {
+            setTypeFilter('all');
+            setStatusFilter('all');
+          }}
+          className="rounded-2xl border border-slate-200 bg-white p-4 text-right shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+        >
+          <span className="text-xs font-semibold text-slate-500">کل محصولات سبد</span>
+          <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+            {formatNumberFa(scopedAll.length)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setTypeFilter('تولیدی');
+            setStatusFilter('all');
+          }}
+          className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 text-right shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md"
+        >
+          <span className="text-xs font-semibold text-emerald-800">داروهای تولیدی</span>
+          <div className="mt-1.5 text-2xl font-bold text-emerald-950 tabular-nums">
+            {formatNumberFa(producedCount)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setTypeFilter('وارداتی');
+            setStatusFilter('all');
+          }}
+          className="rounded-2xl border border-sky-200/80 bg-sky-50/50 p-4 text-right shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md"
+        >
+          <span className="text-xs font-semibold text-sky-900">داروهای وارداتی</span>
+          <div className="mt-1.5 text-2xl font-bold text-slate-900 tabular-nums">
+            {formatNumberFa(importedCount)}
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setTypeFilter('all');
+            setStatusFilter('در حال تمدید');
+          }}
+          className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 text-right shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md"
+        >
+          <span className="text-xs font-semibold text-amber-800">در حال تمدید پروانه</span>
+          <div className="mt-1.5 text-2xl font-bold text-amber-950 tabular-nums">
+            {formatNumberFa(renewingCount)}
+          </div>
+        </button>
+      </section>
+
+      {/* Filters bar */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter className="h-4 w-4 text-blue-900" />
+            <h2 className="text-sm font-bold text-slate-900">فهرست محصولات و پروانه‌ها</h2>
+            <Badge tone="ice" className="tabular-nums">
+              {formatNumberFa(filtered.length)} قلم
+            </Badge>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setTypeFilter('all');
+                  setCategoryFilter('all');
+                  setStatusFilter('all');
+                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+              >
+                پاک کردن فیلترها
+              </button>
+            )}
+          </div>
+
+          {canManage && (
+            <button
+              type="button"
+              onClick={openAdd}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+            >
+              <Plus className="h-4 w-4" />
+              افزودن دارو
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="جستجوی نام یا کد پروانه..."
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          <select
+            value={activeCompanyId}
+            onChange={(e) => onCompanyFilterChange(e.target.value as CompanyId | 'all')}
+            aria-label="فیلتر شرکت"
+            className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700"
+          >
+            <option value="all">همه شرکت‌ها (هلدینگ)</option>
+            {db.companies.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nameFa}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as DrugType | 'all')}
+            aria-label="فیلتر نوع"
+            className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700"
+          >
+            <option value="all">همه انواع (تولیدی و وارداتی)</option>
+            <option value="تولیدی">تولیدی</option>
+            <option value="وارداتی">وارداتی</option>
+          </select>
+
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="فیلتر دسته درمانی"
+            className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700"
+          >
+            <option value="all">همه دسته‌های درمانی</option>
+            {THERAPEUTIC_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="دارویی با این فیلتر یافت نشد"
+          description="فیلتر شرکت، نوع یا دسته درمانی را تغییر دهید."
+        />
+      ) : (
+        <>
+          {/* Mobile Stacked Cards (< md) */}
+          <div className="space-y-3 md:hidden">
+            {filtered.map((drug) => {
+              const brand = getCompanyBrand(drug.companyId);
+              return (
+                <article
+                  key={drug.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-slate-900">{drug.nameFa}</h3>
+                      <p className="text-[11px] text-slate-500">{drug.genericName}</p>
+                    </div>
+                    <Badge tone={drug.status === 'فعال' ? 'sage' : 'amber'}>{drug.status}</Badge>
+                  </div>
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <Badge tone={drug.drugType === 'تولیدی' ? 'blue' : 'ice'}>
+                      {drug.drugType}
+                    </Badge>
+                    <Badge tone="slate">{drug.therapeuticCategory}</Badge>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${brand.badgeSoftClass}`}
+                    >
+                      <SubsidiaryIcon iconKey={brand.iconKey} className="h-3 w-3" />
+                      {brand.shortName}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                    <span className="whitespace-nowrap font-mono font-semibold text-blue-900">
+                      {drug.licenseCode}
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">
+                      انقضا: {toPersianDigits(drug.expiryJalali)}
+                    </span>
+                  </div>
+
+                  {canManage && (
+                    <div className="mt-2 flex justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(drug)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                        aria-label="ویرایش دارو"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(drug)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700"
+                        aria-label="حذف دارو"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs md:block">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-right text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 font-bold">نام دارو</th>
+                    <th className="px-4 py-3 font-bold">دسته درمانی</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">نوع</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">شرکت مالک</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">کد پروانه (فرضی)</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">انقضا</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">وضعیت</th>
+                    {canManage && <th className="whitespace-nowrap px-4 py-3 font-bold">عملیات</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtered.map((drug) => {
+                    const brand = getCompanyBrand(drug.companyId);
+                    return (
+                      <tr key={drug.id} className="transition hover:bg-sky-50/40">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${brand.badgeSoftClass}`}
+                            >
+                              <Pill className="h-4 w-4" />
+                            </span>
+                            <div>
+                              <div className="font-bold text-slate-900">{drug.nameFa}</div>
+                              <div className="text-[10px] text-slate-400">
+                                {drug.genericName} • {drug.dosageForm}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{drug.therapeuticCategory}</td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={drug.drugType === 'تولیدی' ? 'blue' : 'ice'}>
+                            {drug.drugType}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${brand.badgeSoftClass}`}
+                          >
+                            <SubsidiaryIcon iconKey={brand.iconKey} className="h-3 w-3" />
+                            {brand.nameFa}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-blue-900">
+                          {drug.licenseCode}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600 tabular-nums">
+                          {toPersianDigits(drug.expiryJalali)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <Badge tone={drug.status === 'فعال' ? 'sage' : 'amber'}>
+                            {drug.status}
+                          </Badge>
+                        </td>
+                        {canManage && (
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEdit(drug)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                                aria-label="ویرایش دارو"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(drug)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700"
+                                aria-label="حذف دارو"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Add / Edit Drug Modal */}
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'ویرایش محصول دارویی' : 'افزودن محصول جدید به سبد دارویی'}
+        subtitle="ثبت داده‌های نمایشی پروانه (اعتبارسنجی با Zod)"
+      >
+        <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نام فارسی محصول
+              </label>
+              <input
+                type="text"
+                value={form.nameFa}
+                onChange={(e) => setForm({ ...form, nameFa: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نام ژنریک (انگلیسی)
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={form.genericName}
+                onChange={(e) => setForm({ ...form, genericName: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">شرکت مالک</label>
+              <select
+                value={form.companyId}
+                onChange={(e) => setForm({ ...form, companyId: e.target.value as CompanyId })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
+              >
+                {db.companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameFa}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">نوع تامین</label>
+              <select
+                value={form.drugType}
+                onChange={(e) => setForm({ ...form, drugType: e.target.value as DrugType })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
+              >
+                <option value="تولیدی">تولیدی</option>
+                <option value="وارداتی">وارداتی</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                وضعیت پروانه
+              </label>
+              <select
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value as DrugStatus })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
+              >
+                <option value="فعال">فعال</option>
+                <option value="در حال تمدید">در حال تمدید</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">دسته درمانی</label>
+              <select
+                value={form.therapeuticCategory}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    therapeuticCategory: e.target.value as DrugRecord['therapeuticCategory'],
+                  })
+                }
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
+              >
+                {THERAPEUTIC_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">شکل دارویی</label>
+              <input
+                type="text"
+                value={form.dosageForm}
+                onChange={(e) => setForm({ ...form, dosageForm: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">تاریخ انقضا</label>
+              <input
+                type="text"
+                dir="ltr"
+                value={form.expiryJalali}
+                onChange={(e) => setForm({ ...form, expiryJalali: e.target.value })}
+                placeholder="1408/09/15"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              کد پروانه (فرضی)
+            </label>
+            <input
+              type="text"
+              dir="ltr"
+              value={form.licenseCode}
+              onChange={(e) => setForm({ ...form, licenseCode: e.target.value })}
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left font-mono text-xs"
+            />
+          </div>
+
+          {formError && (
+            <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
+              {formError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              انصراف
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+            >
+              {editingId ? 'ذخیره تغییرات' : 'افزودن محصول'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

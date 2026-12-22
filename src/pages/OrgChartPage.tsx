@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ChevronLeft, Edit3, Layers, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
 import type { CompanyId, Department, Employee, PortalDatabase, UserRole } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
@@ -21,6 +21,8 @@ import { Modal } from '../components/ui/Modal';
 interface OrgChartPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
+  activeCompanyId: CompanyId | 'all';
+  onCompanyChange: (companyId: CompanyId | 'all') => void;
   onOpenEmployeeProfile: (employeeId: string) => void;
 }
 
@@ -32,12 +34,27 @@ const DEPT_TONE_RING: Record<Department['colorTone'], string> = {
   slate: 'border-r-slate-500',
 };
 
-export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChartPageProps) {
+export function OrgChartPage({
+  db,
+  activeRole,
+  activeCompanyId,
+  onCompanyChange,
+  onOpenEmployeeProfile,
+}: OrgChartPageProps) {
   const canManage = canManageOrgStructure(activeRole);
 
-  const [selectedCompanyId, setSelectedCompanyId] = useState<CompanyId>('avin-darou');
+  const [selectedCompanyId, setSelectedCompanyId] = useState<CompanyId>(
+    activeCompanyId === 'all' ? 'avin-darou' : activeCompanyId,
+  );
   const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (activeCompanyId !== 'all' && activeCompanyId !== selectedCompanyId) {
+      setSelectedCompanyId(activeCompanyId);
+      setFocusedDeptId(null);
+    }
+  }, [activeCompanyId, selectedCompanyId]);
 
   // Department CRUD modal state
   const [deptModalOpen, setDeptModalOpen] = useState(false);
@@ -279,6 +296,7 @@ export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChart
                   onClick={() => {
                     setSelectedCompanyId(company.id);
                     setFocusedDeptId(null);
+                    onCompanyChange(company.id);
                   }}
                   className={`inline-flex items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-bold transition ${
                     active

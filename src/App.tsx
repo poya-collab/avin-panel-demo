@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ChatDrawer } from './components/chat/ChatDrawer';
+import { HrAnalyticsDrawer } from './components/dashboard/HrAnalyticsDrawer';
 import { EmployeeProfileModal } from './components/profile/EmployeeProfileModal';
 import { AcademyPage } from './pages/AcademyPage';
 import { AiHubPage } from './pages/AiHubPage';
@@ -9,15 +10,26 @@ import { LoginPage } from './pages/LoginPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { NewsEventsPage } from './pages/NewsEventsPage';
 import { OrgChartPage } from './pages/OrgChartPage';
+import { PortfolioPage } from './pages/PortfolioPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { authService } from './services/authService';
+import { calendarService } from './services/calendarService';
 import { chatService } from './services/chatService';
 import { dataStore } from './services/dataStore';
 import { hasPermission } from './utils/permissions';
-import type { PortalDatabase, RouteId, UserRole, UserSession } from './types';
+import type {
+  CompanyId,
+  DrugType,
+  NewsEvent,
+  PortalDatabase,
+  RouteId,
+  UserRole,
+  UserSession,
+} from './types';
 
 const VALID_ROUTES: RouteId[] = [
   'dashboard',
+  'portfolio',
   'news',
   'org-chart',
   'academy',
@@ -38,6 +50,8 @@ export function App() {
 
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const [chatInitialThreadId, setChatInitialThreadId] = useState<string | null>(null);
+  const [hrDrawerOpen, setHrDrawerOpen] = useState(false);
+  const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -63,6 +77,17 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleOpenPortfolio = (typeFilter: DrugType | 'all' = 'all') => {
+    setPortfolioTypeFilter(typeFilter);
+    navigate('portfolio');
+  };
+
+  const handleCompanyChange = (companyId: CompanyId | 'all') => {
+    if (!session) return;
+    const next = authService.setSelectedCompany(session, companyId);
+    setSession(next);
+  };
+
   const handleDemoLogin = () => {
     const next = authService.loginAsDemoAdmin();
     setSession(next);
@@ -85,6 +110,7 @@ export function App() {
     authService.logout();
     setSession(null);
     setChatDrawerOpen(false);
+    setHrDrawerOpen(false);
     setProfileModalEmployeeId(null);
   };
 
@@ -118,6 +144,7 @@ export function App() {
       authService.logout();
       setSession(null);
       setChatDrawerOpen(false);
+      setHrDrawerOpen(false);
       setProfileModalEmployeeId(null);
       window.location.hash = '#/login';
     }
@@ -147,6 +174,16 @@ export function App() {
     setChatDrawerOpen(true);
   };
 
+  const handleAddNewsToCalendar = (evt: NewsEvent) => {
+    if (!currentUser || !session) return;
+    const res = calendarService.addFromNewsEvent(evt, currentUser.id, session.role);
+    showToast(
+      res.alreadyExisted
+        ? 'این رویداد قبلاً به تقویم شما اضافه شده است.'
+        : 'رویداد با موفقیت به تقویم پیشخوان اضافه شد.',
+    );
+  };
+
   if (!session || !currentUser) {
     return (
       <LoginPage
@@ -157,6 +194,7 @@ export function App() {
     );
   }
 
+  const activeCompanyId = session.selectedCompanyId ?? 'all';
   const visibleChatThreads = chatService.getThreadsForUser(db.chatThreads, currentUser.id);
   const unreadChatCount = visibleChatThreads.reduce((sum, t) => sum + t.unreadCount, 0);
   const inspectedEmployee = profileModalEmployeeId
@@ -168,6 +206,9 @@ export function App() {
       <AppShell
         currentRoute={route}
         onNavigate={navigate}
+        companies={db.companies}
+        activeCompanyId={activeCompanyId}
+        onCompanyChange={handleCompanyChange}
         currentUser={currentUser}
         activeRole={session.role}
         onRoleChange={handleRoleChange}
@@ -182,17 +223,46 @@ export function App() {
         {route === 'dashboard' && (
           <DashboardPage
             db={db}
-            currentUserId={currentUser.id}
+            currentUser={currentUser}
+            activeRole={session.role}
+            activeCompanyId={activeCompanyId}
             onNavigate={navigate}
+            onOpenPortfolio={handleOpenPortfolio}
+            onOpenHrDrawer={() => setHrDrawerOpen(true)}
+            onOpenChatDrawer={() => {
+              setChatInitialThreadId(null);
+              setChatDrawerOpen(true);
+            }}
+            onAddNewsToCalendar={handleAddNewsToCalendar}
             onCongratulateBirthday={handleStartDirectChat}
             onOpenEmployeeProfile={setProfileModalEmployeeId}
+            onNotify={showToast}
           />
         )}
-        {route === 'news' && <NewsEventsPage db={db} activeRole={session.role} />}
+        {route === 'portfolio' && (
+          <PortfolioPage
+            key={`${activeCompanyId}-${portfolioTypeFilter}`}
+            db={db}
+            activeRole={session.role}
+            activeCompanyId={activeCompanyId}
+            initialTypeFilter={portfolioTypeFilter}
+            onCompanyFilterChange={handleCompanyChange}
+            onNotify={showToast}
+          />
+        )}
+        {route === 'news' && (
+          <NewsEventsPage
+            db={db}
+            activeRole={session.role}
+            onAddToCalendar={handleAddNewsToCalendar}
+          />
+        )}
         {route === 'org-chart' && (
           <OrgChartPage
             db={db}
             activeRole={session.role}
+            activeCompanyId={activeCompanyId}
+            onCompanyChange={handleCompanyChange}
             onOpenEmployeeProfile={setProfileModalEmployeeId}
           />
         )}
@@ -209,6 +279,17 @@ export function App() {
           />
         )}
       </AppShell>
+
+      <HrAnalyticsDrawer
+        isOpen={hrDrawerOpen}
+        onClose={() => setHrDrawerOpen(false)}
+        db={db}
+        activeCompanyId={activeCompanyId}
+        onNavigateOrgChart={(companyId, targetRoute) => {
+          handleCompanyChange(companyId);
+          navigate(targetRoute);
+        }}
+      />
 
       <ChatDrawer
         isOpen={chatDrawerOpen}

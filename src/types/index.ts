@@ -3,7 +3,7 @@ export type UserRole = 'admin' | 'manager' | 'hr' | 'employee';
 export type CompanyId = 'avin-darou' | 'darou-darman-pars' | 'donya-darou-sepehr';
 
 export type RouteId =
-  'dashboard' | 'news' | 'org-chart' | 'academy' | 'messages' | 'ai-hub' | 'profile';
+  'dashboard' | 'news' | 'org-chart' | 'portfolio' | 'academy' | 'messages' | 'ai-hub' | 'profile';
 
 export interface Company {
   id: CompanyId;
@@ -260,12 +260,50 @@ export interface UserSession {
   selectedCompanyId: CompanyId | 'all';
 }
 
+export type CalendarEventCategory = 'جلسه' | 'کنگره و رویداد' | 'ممیزی و کیفیت' | 'شخصی' | 'مناسبت';
+
+export type CalendarEventScope = 'holding' | 'company' | 'department' | 'personal';
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  dateJalali: string; // YYYY-MM-DD (Jalali, ASCII digits, e.g. "1405-10-01")
+  timeLabel: string; // e.g. "10:00"
+  location: string;
+  description: string;
+  category: CalendarEventCategory;
+  scope: CalendarEventScope;
+  companyId: CompanyId | 'group';
+  departmentName?: string;
+  createdByUserId: string;
+  linkedNewsEventId?: string;
+}
+
+export type DrugType = 'تولیدی' | 'وارداتی';
+export type DrugStatus = 'فعال' | 'در حال تمدید';
+
+export interface DrugRecord {
+  id: string;
+  nameFa: string;
+  genericName: string;
+  therapeuticCategory:
+    'انکولوژی' | 'قلبی و عروقی' | 'اعصاب و روان' | 'ایمونولوژی' | 'عمومی و تخصصی';
+  drugType: DrugType;
+  companyId: CompanyId;
+  licenseCode: string; // Synthetic code e.g., AVN-IRC-4012
+  dosageForm: string;
+  status: DrugStatus;
+  expiryJalali: string;
+}
+
 export interface PortalDatabase {
   version: number;
   companies: Company[];
   departments: Department[];
   employees: Employee[];
   newsEvents: NewsEvent[];
+  calendarEvents: CalendarEvent[];
+  drugPortfolio: DrugRecord[];
   polls: PollItem[];
   challenge: WellnessChallenge;
   notifications: SmartNotification[];

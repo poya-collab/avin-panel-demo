@@ -174,6 +174,53 @@ export const challengeCommentSchema = z.object({
     .max(400, 'حداکثر ۴۰۰ کاراکتر مجاز است'),
 });
 
+export const calendarEventSchema = z.object({
+  title: z.string().trim().min(3, 'عنوان برنامه باید حداقل ۳ کاراکتر باشد').max(100),
+  dateJalali: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(
+      z
+        .string()
+        .regex(
+          /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+          'تاریخ شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
+        ),
+    ),
+  timeLabel: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(z.string().regex(/^\d{1,2}:\d{2}$/, 'ساعت معتبر وارد کنید (مثلاً 10:30)')),
+  location: z.string().trim().min(2, 'محل برگزاری یا لینک را وارد کنید').max(80),
+  description: z.string().trim().max(500),
+  category: z.enum(['جلسه', 'کنگره و رویداد', 'ممیزی و کیفیت', 'شخصی', 'مناسبت']),
+  scope: z.enum(['holding', 'company', 'department', 'personal']),
+  companyId: z.union([companyIdEnum, z.literal('group')]),
+  departmentName: z.string().trim().max(80).optional(),
+});
+
+export const drugRecordSchema = z.object({
+  nameFa: z.string().trim().min(2, 'نام دارو الزامی است').max(100),
+  genericName: z.string().trim().min(2, 'نام ژنریک انگلیسی الزامی است').max(100),
+  therapeuticCategory: z.enum([
+    'انکولوژی',
+    'قلبی و عروقی',
+    'اعصاب و روان',
+    'ایمونولوژی',
+    'عمومی و تخصصی',
+  ]),
+  drugType: z.enum(['تولیدی', 'وارداتی']),
+  companyId: companyIdEnum,
+  licenseCode: z.string().trim().min(4, 'کد پروانه فرضی الزامی است').max(32),
+  dosageForm: z.string().trim().min(2, 'شکل دارویی الزامی است').max(40),
+  status: z.enum(['فعال', 'در حال تمدید']),
+  expiryJalali: z
+    .preprocess(normalizedNumericString, z.string())
+    .pipe(
+      z
+        .string()
+        .regex(/^14\d{2}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/, 'فرمت تاریخ انقضا: 1408/06/15'),
+    ),
+});
+
 export const loginSchema = z.object({
   email: z.string().trim().email('ایمیل سازمانی معتبر وارد کنید'),
   password: z.string().min(4, 'رمز عبور حداقل ۴ کاراکتر است'),
@@ -186,3 +233,5 @@ export type NewsEventInput = z.infer<typeof newsEventSchema>;
 export type CourseInput = z.infer<typeof courseSchema>;
 export type SopInput = z.infer<typeof sopSchema>;
 export type CandidateUpdateInput = z.infer<typeof candidateUpdateSchema>;
+export type CalendarEventInput = z.infer<typeof calendarEventSchema>;
+export type DrugRecordInput = z.infer<typeof drugRecordSchema>;

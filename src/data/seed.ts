@@ -1,4 +1,5 @@
 import type { AiAssistant, PortalDatabase } from '../types';
+import { createSeedCalendarEvents, createSeedDrugPortfolio } from './seedExtensions';
 
 export const AVATAR_PALETTE = [
   'bg-slate-800 text-white',
@@ -73,7 +74,9 @@ export const AI_ASSISTANTS: AiAssistant[] = [
 
 export function createSeedDatabase(): PortalDatabase {
   return {
-    version: 1,
+    version: 2,
+    calendarEvents: createSeedCalendarEvents(),
+    drugPortfolio: createSeedDrugPortfolio(),
     companies: [
       {
         id: 'avin-darou',

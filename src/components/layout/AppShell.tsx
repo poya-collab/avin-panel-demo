@@ -8,20 +8,26 @@ import {
   MessageSquare,
   Network,
   Newspaper,
+  Pill,
   RotateCcw,
   ShieldCheck,
   User,
   X,
 } from 'lucide-react';
-import type { Employee, RouteId, UserRole } from '../../types';
+import type { Company, CompanyId, Employee, RouteId, UserRole } from '../../types';
+import { getCompanyBrand, GROUP_BRAND } from '../../data/brandConfig';
 import { hasPermission, ROLE_LABELS } from '../../utils/permissions';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from './BrandLogo';
+import { SubsidiaryIcon } from './SubsidiaryIcon';
 
 interface AppShellProps {
   currentRoute: RouteId;
   onNavigate: (route: RouteId) => void;
+  companies: Company[];
+  activeCompanyId: CompanyId | 'all';
+  onCompanyChange: (companyId: CompanyId | 'all') => void;
   currentUser: Employee;
   activeRole: UserRole;
   onRoleChange: (role: UserRole) => void;
@@ -39,8 +45,9 @@ const NAV_ITEMS: Array<{
   icon: typeof Home;
 }> = [
   { id: 'dashboard', label: 'پیشخوان فرماندهی', shortLabel: 'خانه', icon: Home },
-  { id: 'news', label: 'اخبار و رویدادها', shortLabel: 'رویدادها', icon: Newspaper },
+  { id: 'portfolio', label: 'سبد دارویی و مجوزها', shortLabel: 'داروها', icon: Pill },
   { id: 'org-chart', label: 'چارت سازمانی', shortLabel: 'چارت', icon: Network },
+  { id: 'news', label: 'اخبار و رویدادها', shortLabel: 'رویدادها', icon: Newspaper },
   { id: 'academy', label: 'آکادمی، SOP و رزومه', shortLabel: 'آکادمی', icon: GraduationCap },
   { id: 'messages', label: 'پیام‌ها و گفتگو', shortLabel: 'چت', icon: MessageSquare },
   { id: 'ai-hub', label: 'هوش مصنوعی اوین', shortLabel: 'AI', icon: Bot },
@@ -51,7 +58,12 @@ const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitl
   dashboard: {
     title: 'پیشخوان فرماندهی گروه دارویی اوین',
     shortTitle: 'پیشخوان اوین',
-    subtitle: 'شاخص‌های کلیدی، رویدادها و تعاملات روزانه',
+    subtitle: 'شاخص‌های کلیدی، رویدادها و تقویم تعاملی',
+  },
+  portfolio: {
+    title: 'سبد دارویی و مجوزها',
+    shortTitle: 'سبد دارویی',
+    subtitle: 'فهرست محصولات تولیدی و وارداتی شرکت‌های تابعه',
   },
   news: {
     title: 'اخبار و رویدادهای سازمانی',
@@ -88,6 +100,9 @@ const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitl
 export function AppShell({
   currentRoute,
   onNavigate,
+  companies,
+  activeCompanyId,
+  onCompanyChange,
   currentUser,
   activeRole,
   onRoleChange,
@@ -118,20 +133,43 @@ export function AppShell({
         </button>
       </div>
 
-      {/* Subsidiary indicator pills */}
-      <div className="border-b border-white/10 px-4 py-3">
-        <p className="mb-2 text-[10px] font-semibold tracking-wider text-slate-400">
-          شرکت‌های تابعه فعال
+      {/* Interactive Global Subsidiary Switcher */}
+      <div className="border-b border-white/10 px-3 py-3">
+        <p className="mb-2 px-1 text-[10px] font-semibold tracking-wider text-slate-400">
+          فیلتر سراسری شرکت تابعه
         </p>
-        <div className="flex flex-wrap gap-1.5">
-          {['اوین دارو', 'دارو درمان پارس', 'دنیادارو سپهر'].map((name) => (
-            <span
-              key={name}
-              className="rounded-lg bg-white/10 px-2 py-0.5 text-[10px] font-medium text-sky-100"
-            >
-              {name}
-            </span>
-          ))}
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => onCompanyChange('all')}
+            className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+              activeCompanyId === 'all'
+                ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/40'
+                : 'text-slate-300 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <SubsidiaryIcon iconKey={GROUP_BRAND.iconKey} className="h-3.5 w-3.5" />
+            <span className="truncate">همه شرکت‌ها (هلدینگ)</span>
+          </button>
+          {companies.map((c) => {
+            const brand = getCompanyBrand(c.id);
+            const active = activeCompanyId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onCompanyChange(c.id)}
+                className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  active
+                    ? 'bg-white/15 text-white ring-1 ring-white/25'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <SubsidiaryIcon iconKey={brand.iconKey} className="h-3.5 w-3.5" />
+                <span className="truncate">{brand.nameFa}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -276,6 +314,20 @@ export function AppShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <select
+                value={activeCompanyId}
+                onChange={(e) => onCompanyChange(e.target.value as CompanyId | 'all')}
+                aria-label="تغییر شرکت تابعه فعال"
+                className="hidden h-9 max-w-[165px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-800 outline-none transition hover:border-sky-300 focus:border-blue-900 md:block"
+              >
+                <option value="all">همه شرکت‌ها (هلدینگ)</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameFa}
+                  </option>
+                ))}
+              </select>
+
               <button
                 type="button"
                 onClick={onOpenChatDrawer}
@@ -323,7 +375,7 @@ export function AppShell({
       >
         <div className="grid grid-cols-5 gap-1">
           {NAV_ITEMS.filter((i) =>
-            ['dashboard', 'org-chart', 'academy', 'messages', 'ai-hub'].includes(i.id),
+            ['dashboard', 'portfolio', 'org-chart', 'academy', 'messages'].includes(i.id),
           ).map((item) => {
             const Icon = item.icon;
             const active = currentRoute === item.id;

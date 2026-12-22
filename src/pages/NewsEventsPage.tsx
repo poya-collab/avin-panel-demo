@@ -1,5 +1,15 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Calendar, Edit3, Filter, MapPin, Plus, Search, Trash2, Users } from 'lucide-react';
+import {
+  Calendar,
+  CalendarPlus,
+  Edit3,
+  Filter,
+  MapPin,
+  Plus,
+  Search,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import type {
   CompanyId,
   EventCategory,
@@ -19,6 +29,7 @@ import { Modal } from '../components/ui/Modal';
 interface NewsEventsPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
+  onAddToCalendar: (event: NewsEvent) => void;
 }
 
 const EVENT_TYPES: EventCategory[] = [
@@ -59,7 +70,7 @@ const EMPTY_FORM: NewsEventInput = {
   attendeesCount: 50,
 };
 
-export function NewsEventsPage({ db, activeRole }: NewsEventsPageProps) {
+export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPageProps) {
   const canManage = hasPermission(activeRole, 'events:manage');
 
   const [query, setQuery] = useState('');
@@ -353,9 +364,19 @@ export function NewsEventsPage({ db, activeRole }: NewsEventsPageProps) {
               <Badge tone="ice">{selectedEvent.location}</Badge>
             </div>
             <p className="text-sm leading-7 text-slate-700">{selectedEvent.content}</p>
-            <div className="rounded-2xl bg-slate-50 p-4 text-xs text-slate-600 tabular-nums">
-              تعداد شرکت‌کنندگان ثبت‌شده:{' '}
-              <strong>{formatNumberFa(selectedEvent.attendeesCount)} نفر</strong>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 p-4 text-xs text-slate-600 tabular-nums">
+              <span>
+                تعداد شرکت‌کنندگان ثبت‌شده:{' '}
+                <strong>{formatNumberFa(selectedEvent.attendeesCount)} نفر</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => onAddToCalendar(selectedEvent)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
+              >
+                <CalendarPlus className="h-3.5 w-3.5 text-amber-300" />
+                <span>افزودن به تقویم</span>
+              </button>
             </div>
           </div>
         )}

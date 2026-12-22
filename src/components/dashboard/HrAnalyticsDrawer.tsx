@@ -78,7 +78,7 @@ export function HrAnalyticsDrawer({
               <p className="text-[11px] text-slate-300">
                 {activeCompanyId === 'all'
                   ? 'نمای تلفیقی هلدینگ اوین'
-                  : getCompanyBrand(activeCompanyId).nameFa}
+                  : getCompanyBrand(activeCompanyId, db.companies).nameFa}
               </p>
             </div>
           </div>
@@ -123,7 +123,7 @@ export function HrAnalyticsDrawer({
             </h4>
             <div className="space-y-2">
               {db.companies.map((c) => {
-                const brand = getCompanyBrand(c.id);
+                const brand = getCompanyBrand(c.id, db.companies);
                 const count = db.employees.filter((e) =>
                   e.memberships.some((m) => m.companyId === c.id),
                 ).length;
@@ -206,7 +206,7 @@ export function HrAnalyticsDrawer({
             </h4>
             <div className="space-y-1.5">
               {deptCounts.map((d) => {
-                const brand = getCompanyBrand(d.companyId);
+                const brand = getCompanyBrand(d.companyId, db.companies);
                 return (
                   <div
                     key={d.id}

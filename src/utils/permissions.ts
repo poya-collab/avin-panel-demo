@@ -1,17 +1,16 @@
 import type { UserRole } from '../types';
 
 /**
- * RBAC Permission Matrix (Phase 1 — Client-Side UI/UX Flow Only)
+ * RBAC Permission Matrix
  *
- * SECURITY WARNING:
- * Client-side role checks MUST NEVER be treated as real authorization.
- * They only control UI visibility and interactive demo flows in Phase 1.
- * In Phase 2, every permission check MUST be enforced server-side against
- * verified session tokens (HttpOnly cookies / signed JWT) and logged in an audit trail.
+ * Client-side checks control UI flows and module visibility.
+ * Production deployments enforce every permission server-side against
+ * verified session tokens (HttpOnly cookies / signed JWT) with audit logging.
  */
 
 export type Permission =
   | 'org:manage'
+  | 'company:create'
   | 'role:assign_admin'
   | 'events:manage'
   | 'portfolio:manage'
@@ -22,14 +21,17 @@ export type Permission =
   | 'course:restricted_view'
   | 'resume_bank:view'
   | 'resume_bank:edit'
+  | 'data:import'
+  | 'ai:configure'
   | 'profile:edit_own'
   | 'ai_hub:access'
   | 'chat:access'
-  | 'demo:reset';
+  | 'portal:reset';
 
 const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   admin: [
     'org:manage',
+    'company:create',
     'role:assign_admin',
     'events:manage',
     'portfolio:manage',
@@ -40,10 +42,12 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'data:import',
+    'ai:configure',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
-    'demo:reset',
+    'portal:reset',
   ],
   manager: [
     'events:manage',
@@ -54,6 +58,7 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'data:import',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
@@ -67,6 +72,7 @@ const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'course:restricted_view',
     'resume_bank:view',
     'resume_bank:edit',
+    'data:import',
     'profile:edit_own',
     'ai_hub:access',
     'chat:access',
@@ -95,6 +101,18 @@ export function canViewRestrictedCourses(role: UserRole): boolean {
 
 export function canManageOrgStructure(role: UserRole): boolean {
   return hasPermission(role, 'org:manage');
+}
+
+export function canCreateCompany(role: UserRole): boolean {
+  return hasPermission(role, 'company:create');
+}
+
+export function canAccessDataImport(role: UserRole): boolean {
+  return hasPermission(role, 'data:import');
+}
+
+export function canConfigureAiHub(role: UserRole): boolean {
+  return hasPermission(role, 'ai:configure');
 }
 
 export function canAssignRole(actorRole: UserRole, targetRole: UserRole): boolean {

@@ -39,7 +39,7 @@ class PortalDataStore {
     return this.db;
   }
 
-  resetDemoData(): PortalDatabase {
+  resetPortalData(): PortalDatabase {
     const fresh = createSeedDatabase();
     this.db = fresh;
     writeStorage(STORAGE_KEY, fresh);

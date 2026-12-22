@@ -1,6 +1,15 @@
-import type { CandidateStatus, Course, SopDocument } from '../types';
+import type {
+  Candidate,
+  CandidateStatus,
+  CandidateTag,
+  Course,
+  SopDocument,
+  StoredFile,
+} from '../types';
+import { formatJalaliDisplay, formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { formatTodayIso, generateId } from '../utils/persian';
 import {
+  candidateImportSchema,
   candidateUpdateSchema,
   courseSchema,
   sopSchema,
@@ -10,11 +19,12 @@ import {
 import { dataStore } from './dataStore';
 
 export const academyService = {
-  addCourse(input: CourseInput): Course {
+  addCourse(input: CourseInput, attachments: StoredFile[] = []): Course {
     const parsed = courseSchema.parse(input);
     const created: Course = {
       id: generateId('crs'),
       ...parsed,
+      attachments,
       publishedDate: formatTodayIso(),
       viewCount: 1,
       completedByUserIds: [],
@@ -26,11 +36,28 @@ export const academyService = {
     return created;
   },
 
-  updateCourse(id: string, input: CourseInput): void {
+  updateCourse(id: string, input: CourseInput, attachments?: StoredFile[]): void {
     const parsed = courseSchema.parse(input);
     dataStore.update((db) => ({
       ...db,
-      courses: db.courses.map((c) => (c.id === id ? { ...c, ...parsed } : c)),
+      courses: db.courses.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              ...parsed,
+              attachments: attachments ?? c.attachments,
+            }
+          : c,
+      ),
+    }));
+  },
+
+  addCourseAttachment(courseId: string, file: StoredFile): void {
+    dataStore.update((db) => ({
+      ...db,
+      courses: db.courses.map((c) =>
+        c.id === courseId ? { ...c, attachments: [...c.attachments, file] } : c,
+      ),
     }));
   },
 
@@ -66,11 +93,12 @@ export const academyService = {
     }));
   },
 
-  addSop(input: SopInput): SopDocument {
+  addSop(input: SopInput, attachments: StoredFile[] = []): SopDocument {
     const parsed = sopSchema.parse(input);
     const created: SopDocument = {
       id: generateId('sop'),
       ...parsed,
+      attachments,
     };
     dataStore.update((db) => ({
       ...db,
@@ -79,11 +107,19 @@ export const academyService = {
     return created;
   },
 
-  updateSop(id: string, input: SopInput): void {
+  updateSop(id: string, input: SopInput, attachments?: StoredFile[]): void {
     const parsed = sopSchema.parse(input);
     dataStore.update((db) => ({
       ...db,
-      sops: db.sops.map((s) => (s.id === id ? { ...s, ...parsed } : s)),
+      sops: db.sops.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              ...parsed,
+              attachments: attachments ?? s.attachments,
+            }
+          : s,
+      ),
     }));
   },
 
@@ -101,8 +137,17 @@ export const academyService = {
     }));
   },
 
-  updateCandidate(id: string, status: CandidateStatus, interviewNotes: string): void {
-    const parsed = candidateUpdateSchema.parse({ status, interviewNotes });
+  updateCandidate(
+    id: string,
+    status: CandidateStatus,
+    interviewNotes: string,
+    rating: number,
+    tags: CandidateTag[],
+    actorName: string,
+  ): void {
+    const parsed = candidateUpdateSchema.parse({ status, interviewNotes, rating, tags });
+    const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+
     dataStore.update((db) => ({
       ...db,
       candidates: db.candidates.map((cand) =>
@@ -111,9 +156,76 @@ export const academyService = {
               ...cand,
               status: parsed.status,
               interviewNotes: parsed.interviewNotes,
+              rating: parsed.rating,
+              tags: parsed.tags,
+              statusHistory: [
+                ...cand.statusHistory,
+                {
+                  id: generateId('hist'),
+                  status: parsed.status,
+                  note: parsed.interviewNotes,
+                  changedBy: actorName,
+                  changedAt: todayDisplay,
+                },
+              ],
             }
           : cand,
       ),
     }));
+  },
+
+  attachCandidateResume(candidateId: string, file: StoredFile): void {
+    dataStore.update((db) => ({
+      ...db,
+      candidates: db.candidates.map((cand) =>
+        cand.id === candidateId ? { ...cand, resumeFile: file } : cand,
+      ),
+    }));
+  },
+
+  setCandidateInterviewDate(candidateId: string, dateJalali: string): void {
+    dataStore.update((db) => ({
+      ...db,
+      candidates: db.candidates.map((cand) =>
+        cand.id === candidateId ? { ...cand, scheduledInterviewDate: dateJalali } : cand,
+      ),
+    }));
+  },
+
+  importCandidate(raw: Record<string, unknown>, actorName: string): Candidate {
+    const parsed = candidateImportSchema.parse(raw);
+    const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+    const created: Candidate = {
+      id: generateId('cand'),
+      fullName: parsed.fullName,
+      targetRole: parsed.targetRole,
+      departmentName: parsed.departmentName,
+      companyId: parsed.companyId,
+      email: parsed.email,
+      phone: parsed.phone,
+      experienceYears: parsed.experienceYears,
+      education: parsed.education,
+      skills: [],
+      appliedDate: todayDisplay,
+      status: parsed.status,
+      rating: 3,
+      tags: ['ذخیره استعداد'],
+      interviewNotes: 'واردشده از طریق مرکز ورود اطلاعات (Excel/CSV)',
+      reviewerName: actorName,
+      statusHistory: [
+        {
+          id: generateId('hist'),
+          status: parsed.status,
+          note: 'ثبت گروهی از فایل اکسل',
+          changedBy: actorName,
+          changedAt: todayDisplay,
+        },
+      ],
+    };
+    dataStore.update((db) => ({
+      ...db,
+      candidates: [created, ...db.candidates],
+    }));
+    return created;
   },
 };

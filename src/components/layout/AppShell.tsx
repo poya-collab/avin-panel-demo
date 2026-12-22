@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   Bot,
+  FileSpreadsheet,
   GraduationCap,
   Home,
   LogOut,
@@ -9,6 +10,7 @@ import {
   Network,
   Newspaper,
   Pill,
+  Plus,
   RotateCcw,
   ShieldCheck,
   User,
@@ -16,7 +18,12 @@ import {
 } from 'lucide-react';
 import type { Company, CompanyId, Employee, RouteId, UserRole } from '../../types';
 import { getCompanyBrand, GROUP_BRAND } from '../../data/brandConfig';
-import { hasPermission, ROLE_LABELS } from '../../utils/permissions';
+import {
+  canAccessDataImport,
+  canCreateCompany,
+  hasPermission,
+  ROLE_LABELS,
+} from '../../utils/permissions';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { BrandLogo } from './BrandLogo';
@@ -28,12 +35,13 @@ interface AppShellProps {
   companies: Company[];
   activeCompanyId: CompanyId | 'all';
   onCompanyChange: (companyId: CompanyId | 'all') => void;
+  onOpenCreateCompany: () => void;
   currentUser: Employee;
   activeRole: UserRole;
   onRoleChange: (role: UserRole) => void;
   unreadChatCount: number;
   onOpenChatDrawer: () => void;
-  onResetDemo: () => void;
+  onResetPortal: () => void;
   onLogout: () => void;
   children: ReactNode;
 }
@@ -44,11 +52,12 @@ const NAV_ITEMS: Array<{
   shortLabel: string;
   icon: typeof Home;
 }> = [
-  { id: 'dashboard', label: 'پیشخوان فرماندهی', shortLabel: 'خانه', icon: Home },
+  { id: 'dashboard', label: 'پیشخوان', shortLabel: 'خانه', icon: Home },
   { id: 'portfolio', label: 'سبد دارویی و مجوزها', shortLabel: 'داروها', icon: Pill },
   { id: 'org-chart', label: 'چارت سازمانی', shortLabel: 'چارت', icon: Network },
   { id: 'news', label: 'اخبار و رویدادها', shortLabel: 'رویدادها', icon: Newspaper },
   { id: 'academy', label: 'آکادمی، SOP و رزومه', shortLabel: 'آکادمی', icon: GraduationCap },
+  { id: 'import', label: 'ورود اطلاعات', shortLabel: 'Import', icon: FileSpreadsheet },
   { id: 'messages', label: 'پیام‌ها و گفتگو', shortLabel: 'چت', icon: MessageSquare },
   { id: 'ai-hub', label: 'هوش مصنوعی اوین', shortLabel: 'AI', icon: Bot },
   { id: 'profile', label: 'پروفایل من', shortLabel: 'پروفایل', icon: User },
@@ -56,8 +65,8 @@ const NAV_ITEMS: Array<{
 
 const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitle: string }> = {
   dashboard: {
-    title: 'پیشخوان فرماندهی گروه دارویی اوین',
-    shortTitle: 'پیشخوان اوین',
+    title: 'پیشخوان گروه دارویی اوین',
+    shortTitle: 'پیشخوان',
     subtitle: 'شاخص‌های کلیدی، رویدادها و تقویم تعاملی',
   },
   portfolio: {
@@ -73,12 +82,17 @@ const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitl
   'org-chart': {
     title: 'چارت سازمانی چندشرکتی',
     shortTitle: 'چارت سازمانی',
-    subtitle: 'ساختار یکپارچه ۳ شرکت تابعه',
+    subtitle: 'ساختار یکپارچه شرکت‌های تابعه',
   },
   academy: {
     title: 'آکادمی اوین، SOP و رزومه‌بانک',
     shortTitle: 'آکادمی و SOP',
     subtitle: 'آموزش‌ها، مستندات کنترل‌شده و جذب',
+  },
+  import: {
+    title: 'مرکز ورود اطلاعات (Excel / CSV)',
+    shortTitle: 'ورود اطلاعات',
+    subtitle: 'واردسازی گروهی، نگاشت ستون‌ها و اعتبارسنجی خودکار',
   },
   messages: {
     title: 'پیام‌رسان داخلی سازمان',
@@ -93,7 +107,7 @@ const ROUTE_TITLES: Record<RouteId, { title: string; shortTitle: string; subtitl
   profile: {
     title: 'پروفایل سازمانی من',
     shortTitle: 'پروفایل من',
-    subtitle: 'گواهینامه‌ها، دوره‌ها و تنظیمات شخصی',
+    subtitle: 'اطلاعات کاربری، مدارک، دوره‌ها و تنظیمات',
   },
 };
 
@@ -103,12 +117,13 @@ export function AppShell({
   companies,
   activeCompanyId,
   onCompanyChange,
+  onOpenCreateCompany,
   currentUser,
   activeRole,
   onRoleChange,
   unreadChatCount,
   onOpenChatDrawer,
-  onResetDemo,
+  onResetPortal,
   onLogout,
   children,
 }: AppShellProps) {
@@ -152,7 +167,7 @@ export function AppShell({
             <span className="truncate">همه شرکت‌ها (هلدینگ)</span>
           </button>
           {companies.map((c) => {
-            const brand = getCompanyBrand(c.id);
+            const brand = getCompanyBrand(c.id, companies);
             const active = activeCompanyId === c.id;
             return (
               <button
@@ -170,60 +185,75 @@ export function AppShell({
               </button>
             );
           })}
+          {canCreateCompany(activeRole) && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenCreateCompany();
+              }}
+              className="mt-1 flex w-full items-center gap-1.5 rounded-xl border border-dashed border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-300 transition hover:bg-white/10"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>شرکت جدید</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="منوی اصلی">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = currentRoute === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleNav(item.id)}
-              className={`group flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
-                active
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-3">
-                <Icon
-                  className={`h-4 w-4 ${active ? 'text-blue-900' : 'text-slate-400 group-hover:text-sky-200'}`}
-                />
-                <span>{item.label}</span>
-              </span>
-              {item.id === 'messages' && unreadChatCount > 0 && (
-                <span
-                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
-                    active ? 'bg-amber-400 text-slate-900' : 'bg-amber-500 text-slate-950'
-                  }`}
-                >
-                  {toPersianDigits(unreadChatCount)}
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="منوی اصلی">
+        {NAV_ITEMS.filter((item) => item.id !== 'import' || canAccessDataImport(activeRole)).map(
+          (item) => {
+            const Icon = item.icon;
+            const active = currentRoute === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNav(item.id)}
+                className={`group flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <Icon
+                    className={`h-4 w-4 ${active ? 'text-blue-900' : 'text-slate-400 group-hover:text-sky-200'}`}
+                  />
+                  <span>{item.label}</span>
                 </span>
-              )}
-              {item.id === 'ai-hub' && !active && (
-                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  امن
-                </span>
-              )}
-            </button>
-          );
-        })}
+                {item.id === 'messages' && unreadChatCount > 0 && (
+                  <span
+                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+                      active ? 'bg-amber-400 text-slate-900' : 'bg-amber-500 text-slate-950'
+                    }`}
+                  >
+                    {toPersianDigits(unreadChatCount)}
+                  </span>
+                )}
+                {item.id === 'ai-hub' && !active && (
+                  <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                    امن
+                  </span>
+                )}
+              </button>
+            );
+          },
+        )}
       </nav>
 
-      {/* Role switcher (for executive demo evaluation only) */}
+      {/* Role switcher */}
       <div className="border-t border-white/10 px-4 py-3">
         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span>شبیه‌ساز نقش کاربری (دمو)</span>
+          <span>سطح دسترسی فعال</span>
         </div>
         <select
           value={activeRole}
           onChange={(e) => onRoleChange(e.target.value as UserRole)}
-          aria-label="انتخاب نقش کاربری دمو"
+          aria-label="انتخاب سطح دسترسی"
           className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
         >
           {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
@@ -236,17 +266,17 @@ export function AppShell({
 
       {/* Footer actions */}
       <div className="space-y-1.5 border-t border-white/10 p-3">
-        {hasPermission(activeRole, 'demo:reset') && (
+        {hasPermission(activeRole, 'portal:reset') && (
           <button
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              onResetDemo();
+              onResetPortal();
             }}
             className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-amber-300"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>بازنشانی داده‌های دمو</span>
+            <span>بازنشانی داده‌های سامانه</span>
           </button>
         )}
         <button
@@ -350,7 +380,8 @@ export function AppShell({
               >
                 <Avatar
                   initials={currentUser.avatarInitials}
-                  colorClass={currentUser.avatarColor}
+                  styleIndex={currentUser.avatarStyle}
+                  photoUrl={currentUser.avatarPhotoUrl}
                   size="xs"
                 />
                 <div className="hidden text-right leading-tight sm:block">

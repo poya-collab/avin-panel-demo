@@ -1,15 +1,43 @@
 export type UserRole = 'admin' | 'manager' | 'hr' | 'employee';
 
-export type CompanyId = 'avin-darou' | 'darou-darman-pars' | 'donya-darou-sepehr';
+/** Dynamic string identifier so admins can add new subsidiaries at runtime. */
+export type CompanyId = string;
+
+export type BrandIconKey = 'flask' | 'pill' | 'globe' | 'building' | 'shield' | 'sparkles';
 
 export type RouteId =
-  'dashboard' | 'news' | 'org-chart' | 'portfolio' | 'academy' | 'messages' | 'ai-hub' | 'profile';
+  | 'dashboard'
+  | 'news'
+  | 'org-chart'
+  | 'portfolio'
+  | 'academy'
+  | 'import'
+  | 'messages'
+  | 'ai-hub'
+  | 'profile';
+
+export interface StoredFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  mimeType: string;
+  uploadDate: string;
+  previewUrl?: string;
+  category: 'course' | 'sop' | 'resume' | 'profile' | 'knowledge' | 'chat';
+}
 
 export interface Company {
   id: CompanyId;
   nameFa: string;
   nameEn: string;
   shortName: string;
+  code: string;
+  monogram: string;
+  iconKey: BrandIconKey;
+  primaryColor: string;
+  accentColor: string;
+  logoPath?: string | null;
   tagline: string;
   focusArea: string;
   establishedYear: string;
@@ -63,29 +91,54 @@ export interface Certificate {
   code: string;
 }
 
+export interface RoleHistoryEntry {
+  roleTitle: string;
+  companyName: string;
+  period: string;
+}
+
+export interface NotificationPrefs {
+  birthdayAlerts: boolean;
+  courseReminders: boolean;
+  chatSound: boolean;
+  calendarEmails: boolean;
+}
+
 /**
- * Crucial structural rule:
- * Single employee record across the entire group.
+ * Single employee record across the entire holding.
  * An employee active in multiple subsidiaries is tagged via `memberships`, never duplicated.
  */
 export interface Employee {
   id: string;
   fullName: string;
+  handle: string; // unique username without leading '@', e.g. "a.radmehr"
   avatarInitials: string;
   avatarColor: string;
+  avatarStyle?: number; // corporate SVG avatar preset 0..5
+  avatarPhotoUrl?: string; // custom uploaded profile image data URL
   email: string;
   phoneExt: string;
+  directPhone?: string;
+  linkedinUrl?: string;
   systemRole: UserRole;
   primaryTitle: string;
   bio: string;
   officialJobDescription: string;
   joinDate: string; // ISO YYYY-MM-DD
-  birthMonthDay: string; // MM-DD (synthetic)
+  birthMonthDay: string; // MM-DD
   age: number;
   daysAtCompany: number;
+  skills: string[];
+  languages: string[];
+  officeLocation: string;
+  managerId: string | null;
+  roleHistory: RoleHistoryEntry[];
   achievements: string[];
   memberships: CompanyMembership[];
   certificates: Certificate[];
+  personalDocuments: StoredFile[];
+  leaveBalanceDays: number;
+  notificationPrefs: NotificationPrefs;
   posts: EmployeePost[];
 }
 
@@ -157,19 +210,28 @@ export interface SmartNotification {
   description: string;
   dateLabel: string;
   employeeId?: string;
+  greetingTemplate?: string;
+  targetRoute?: RouteId;
 }
 
 export type CourseCategory = 'probation' | 'general' | 'department' | 'finance_matrix';
+export type CourseType = 'ویدیویی' | 'متنی' | 'وبینار' | 'ترکیبی';
 
 export interface Course {
   id: string;
   title: string;
   description: string;
   category: CourseCategory;
+  courseType: CourseType;
   departmentTag: string;
+  targetCompanyId: CompanyId | 'group';
+  prerequisites: string;
   instructor: string;
   durationMinutes: number;
   publishedDate: string; // ISO YYYY-MM-DD
+  expiryJalali?: string;
+  videoUrl?: string;
+  attachments: StoredFile[];
   viewCount: number;
   isMandatory: boolean;
   isRestricted: boolean;
@@ -192,9 +254,19 @@ export interface SopDocument {
   isPinned: boolean;
   summary: string;
   fileSizeLabel: string;
+  attachments: StoredFile[];
 }
 
 export type CandidateStatus = 'accepted' | 'rejected' | 'interviewing';
+export type CandidateTag = 'تخصصی' | 'فوری' | 'ذخیره استعداد';
+
+export interface CandidateStatusHistoryEntry {
+  id: string;
+  status: CandidateStatus;
+  note: string;
+  changedBy: string;
+  changedAt: string;
+}
 
 export interface Candidate {
   id: string;
@@ -202,12 +274,22 @@ export interface Candidate {
   targetRole: string;
   departmentName: string;
   companyId: CompanyId;
+  email: string;
+  phone: string;
   experienceYears: number;
   education: string;
+  skills: string[];
+  linkedinUrl?: string;
+  portfolioUrl?: string;
   appliedDate: string;
   status: CandidateStatus;
+  rating: number; // 1..5
+  tags: CandidateTag[];
   interviewNotes: string;
   reviewerName: string;
+  resumeFile?: StoredFile;
+  statusHistory: CandidateStatusHistoryEntry[];
+  scheduledInterviewDate?: string;
 }
 
 export interface ChatAttachment {
@@ -215,6 +297,7 @@ export interface ChatAttachment {
   fileName: string;
   sizeLabel: string;
   fileType: string;
+  previewUrl?: string;
 }
 
 export interface ChatMessage {
@@ -251,6 +334,28 @@ export interface AiMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+}
+
+export type AiProvider = 'openai' | 'gemini' | 'anthropic' | 'local';
+
+export interface AiProviderConfig {
+  provider: AiProvider;
+  endpointUrl: string;
+  modelName: string;
+  apiKey: string;
+  lastTestedAt?: string;
+  lastTestOk?: boolean;
+}
+
+export interface KnowledgeDocument {
+  id: string;
+  fileName: string;
+  sizeLabel: string;
+  fileType: string;
+  uploadDate: string;
+  status: 'آماده' | 'در حال پردازش';
+  enabledAssistantIds: string[];
+  previewUrl?: string;
 }
 
 export interface UserSession {
@@ -290,7 +395,7 @@ export interface DrugRecord {
     'انکولوژی' | 'قلبی و عروقی' | 'اعصاب و روان' | 'ایمونولوژی' | 'عمومی و تخصصی';
   drugType: DrugType;
   companyId: CompanyId;
-  licenseCode: string; // Synthetic code e.g., AVN-IRC-4012
+  licenseCode: string;
   dosageForm: string;
   status: DrugStatus;
   expiryJalali: string;
@@ -310,6 +415,7 @@ export interface PortalDatabase {
   courses: Course[];
   sops: SopDocument[];
   candidates: Candidate[];
+  knowledgeDocs: KnowledgeDocument[];
   chatThreads: ChatThread[];
   chatMessages: ChatMessage[];
 }

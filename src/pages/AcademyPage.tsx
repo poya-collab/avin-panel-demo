@@ -2,40 +2,59 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
+  CalendarPlus,
   CheckCircle2,
   Clock,
+  Download,
   Edit3,
+  ExternalLink,
   Eye,
   FileCheck2,
   Lock,
+  Mail,
+  Phone,
   Pin,
+  PlayCircle,
   Plus,
   Search,
   ShieldAlert,
+  Star,
+  Tag,
   Trash2,
   UserCheck,
 } from 'lucide-react';
 import type {
   Candidate,
   CandidateStatus,
+  CandidateTag,
   Course,
   CourseCategory,
+  CourseType,
   PortalDatabase,
   SopDocument,
+  StoredFile,
   UserRole,
 } from '../types';
 import { academyService } from '../services/academyService';
+import { calendarService } from '../services/calendarService';
+import { fileStorageService } from '../services/fileStorageService';
+import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { canAccessResumeBank, canViewRestrictedCourses, hasPermission } from '../utils/permissions';
 import { formatDurationFa, formatNumberFa, toPersianDigits } from '../utils/persian';
 import { courseSchema, sopSchema, type CourseInput, type SopInput } from '../utils/schemas';
+import { isSafeExternalUrl } from '../utils/videoEmbed';
+import { VideoEmbedModal } from '../components/academy/VideoEmbedModal';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
+import { FileUploadZone } from '../components/ui/FileUploadZone';
 import { Modal } from '../components/ui/Modal';
 
 interface AcademyPageProps {
   db: PortalDatabase;
   currentUserId: string;
+  actorName: string;
   activeRole: UserRole;
+  onNotify: (msg: string) => void;
 }
 
 const COURSE_CATEGORIES: Array<{ id: CourseCategory | 'all'; label: string }> = [
@@ -67,7 +86,15 @@ const CANDIDATE_STATUS_META: Record<
   },
 };
 
-export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps) {
+const CANDIDATE_TAGS: CandidateTag[] = ['تخصصی', 'فوری', 'ذخیره استعداد'];
+
+export function AcademyPage({
+  db,
+  currentUserId,
+  actorName,
+  activeRole,
+  onNotify,
+}: AcademyPageProps) {
   const [activeTab, setActiveTab] = useState<'courses' | 'sops' | 'resumes'>('courses');
   const canManage = hasPermission(activeRole, 'academy:manage');
   const canViewResumes = canAccessResumeBank(activeRole);
@@ -91,14 +118,21 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
     title: '',
     description: '',
     category: 'general',
+    courseType: 'ویدیویی',
     departmentTag: 'عمومی',
+    targetCompanyId: 'group',
+    prerequisites: '',
     instructor: '',
     durationMinutes: 60,
     level: 'مقدماتی',
+    expiryJalali: '',
+    videoUrl: '',
     isMandatory: false,
     isRestricted: false,
   });
+  const [courseAttachments, setCourseAttachments] = useState<StoredFile[]>([]);
   const [courseError, setCourseError] = useState('');
+  const [videoPreview, setVideoPreview] = useState<{ title: string; url: string } | null>(null);
 
   // SOPs state
   const [sopQuery, setSopQuery] = useState('');
@@ -117,15 +151,26 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
     summary: '',
     fileSizeLabel: '۲۵۰ KB',
   });
+  const [sopAttachments, setSopAttachments] = useState<StoredFile[]>([]);
   const [sopError, setSopError] = useState('');
 
   // Resume Bank state
   const [resumeFilter, setResumeFilter] = useState<CandidateStatus | 'all'>('all');
   const [resumeQuery, setResumeQuery] = useState('');
-  const [editingCandidate, setEditingCandidate] = useState<Candidate | null>(null);
+  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [candStatusDraft, setCandStatusDraft] = useState<CandidateStatus>('interviewing');
+  const [candRatingDraft, setCandRatingDraft] = useState<number>(3);
+  const [candTagsDraft, setCandTagsDraft] = useState<CandidateTag[]>([]);
   const [candNotesDraft, setCandNotesDraft] = useState('');
   const [candError, setCandError] = useState('');
+  const [interviewDate, setInterviewDate] = useState(() => formatJalaliKey(getTodayJalali()));
+  const [interviewTime, setInterviewTime] = useState('10:30');
+  const [interviewLocation, setInterviewLocation] = useState('اتاق جلسات منابع انسانی / آنلاین');
+  const [interviewError, setInterviewError] = useState('');
+
+  const editingCandidate = editingCandidateId
+    ? (db.candidates.find((c) => c.id === editingCandidateId) ?? null)
+    : null;
 
   const filteredCourses = useMemo(() => {
     const q = courseQuery.trim().toLowerCase();
@@ -184,13 +229,19 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       title: '',
       description: '',
       category: 'general',
+      courseType: 'ویدیویی',
       departmentTag: 'عمومی',
+      targetCompanyId: 'group',
+      prerequisites: '',
       instructor: 'الهام نوری',
       durationMinutes: 90,
       level: 'مقدماتی',
+      expiryJalali: '',
+      videoUrl: '',
       isMandatory: false,
       isRestricted: false,
     });
+    setCourseAttachments([]);
     setCourseError('');
     setCourseModalOpen(true);
   };
@@ -201,13 +252,19 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       title: c.title,
       description: c.description,
       category: c.category,
+      courseType: c.courseType,
       departmentTag: c.departmentTag,
+      targetCompanyId: c.targetCompanyId,
+      prerequisites: c.prerequisites,
       instructor: c.instructor,
       durationMinutes: c.durationMinutes,
       level: c.level,
+      expiryJalali: c.expiryJalali ?? '',
+      videoUrl: c.videoUrl ?? '',
       isMandatory: c.isMandatory,
       isRestricted: c.isRestricted,
     });
+    setCourseAttachments(c.attachments);
     setCourseError('');
     setCourseModalOpen(true);
   };
@@ -220,9 +277,11 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       return;
     }
     if (editingCourseId) {
-      academyService.updateCourse(editingCourseId, parsed.data);
+      academyService.updateCourse(editingCourseId, parsed.data, courseAttachments);
+      onNotify('دوره آموزشی به‌روزرسانی شد.');
     } else {
-      academyService.addCourse(parsed.data);
+      academyService.addCourse(parsed.data, courseAttachments);
+      onNotify('دوره آموزشی جدید ثبت شد.');
     }
     setCourseModalOpen(false);
   };
@@ -242,6 +301,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       summary: '',
       fileSizeLabel: '۳۱۰ KB',
     });
+    setSopAttachments([]);
     setSopError('');
     setSopModalOpen(true);
   };
@@ -261,6 +321,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       summary: s.summary,
       fileSizeLabel: s.fileSizeLabel,
     });
+    setSopAttachments(s.attachments);
     setSopError('');
     setSopModalOpen(true);
   };
@@ -273,29 +334,79 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
       return;
     }
     if (editingSopId) {
-      academyService.updateSop(editingSopId, parsed.data);
+      academyService.updateSop(editingSopId, parsed.data, sopAttachments);
+      onNotify('سند / SOP به‌روزرسانی شد.');
     } else {
-      academyService.addSop(parsed.data);
+      academyService.addSop(parsed.data, sopAttachments);
+      onNotify('سند / SOP جدید ثبت شد.');
     }
     setSopModalOpen(false);
   };
 
   const openCandidateEditor = (cand: Candidate) => {
-    setEditingCandidate(cand);
+    setEditingCandidateId(cand.id);
     setCandStatusDraft(cand.status);
+    setCandRatingDraft(cand.rating);
+    setCandTagsDraft(cand.tags);
     setCandNotesDraft(cand.interviewNotes);
+    setInterviewDate(cand.scheduledInterviewDate ?? formatJalaliKey(getTodayJalali()));
+    setInterviewError('');
     setCandError('');
   };
 
   const handleCandidateSave = () => {
     if (!editingCandidate) return;
     try {
-      academyService.updateCandidate(editingCandidate.id, candStatusDraft, candNotesDraft);
+      academyService.updateCandidate(
+        editingCandidate.id,
+        candStatusDraft,
+        candNotesDraft,
+        candRatingDraft,
+        candTagsDraft,
+        actorName,
+      );
       setCandError('');
-      setEditingCandidate(null);
+      onNotify(`وضعیت و ارزیابی «${editingCandidate.fullName}» ذخیره شد.`);
     } catch (err) {
       setCandError(err instanceof Error ? err.message : 'یادداشت ارزیابی نامعتبر است.');
     }
+  };
+
+  const handleScheduleInterview = () => {
+    if (!editingCandidate) return;
+    try {
+      const scope = hasPermission(activeRole, 'calendar:manage_holding')
+        ? 'company'
+        : hasPermission(activeRole, 'calendar:manage_department')
+          ? 'department'
+          : 'personal';
+      calendarService.addEvent(
+        {
+          title: `مصاحبه ${editingCandidate.fullName} (${editingCandidate.targetRole})`,
+          dateJalali: interviewDate,
+          timeLabel: interviewTime,
+          location: interviewLocation,
+          description: `جلسه مصاحبه تخصصی واحد ${editingCandidate.departmentName} — ارزیاب: ${actorName}`,
+          category: 'جلسه',
+          scope,
+          companyId: editingCandidate.companyId,
+          departmentName: editingCandidate.departmentName,
+        },
+        currentUserId,
+        activeRole,
+      );
+      academyService.setCandidateInterviewDate(editingCandidate.id, interviewDate);
+      setInterviewError('');
+      onNotify(`جلسه مصاحبه ${editingCandidate.fullName} در تقویم پیشخوان ثبت شد.`);
+    } catch (err) {
+      setInterviewError(err instanceof Error ? err.message : 'خطا در زمان‌بندی مصاحبه');
+    }
+  };
+
+  const toggleCandidateTag = (tag: CandidateTag) => {
+    setCandTagsDraft((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
   };
 
   return (
@@ -446,6 +557,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                           </Badge>
                         )}
                         <Badge tone="ice">{course.departmentTag}</Badge>
+                        <Badge tone="slate">{course.courseType}</Badge>
                       </div>
                       {isCompleted && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
@@ -483,13 +595,28 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                           دسترسی ویژه مدیران / واحد تخصصی
                         </span>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => openCourseDetail(course)}
-                          className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
-                        >
-                          مشاهده و جزئیات
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openCourseDetail(course)}
+                            className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-900"
+                          >
+                            مشاهده و جزئیات
+                          </button>
+                          {course.videoUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setVideoPreview({ title: course.title, url: course.videoUrl ?? '' })
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] font-bold text-blue-900 hover:bg-sky-100"
+                              aria-label="پخش ویدیوی دوره"
+                            >
+                              <PlayCircle className="h-3.5 w-3.5" />
+                              ویدیو
+                            </button>
+                          )}
+                        </div>
                       )}
                       <div className="flex items-center gap-1">
                         {(!course.isRestricted || canViewRestricted) && (
@@ -603,6 +730,22 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                   <span className="whitespace-nowrap tabular-nums">{sop.approvalDate}</span>
                 </div>
 
+                {sop.attachments.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {sop.attachments.map((file) => (
+                      <button
+                        key={file.id}
+                        type="button"
+                        onClick={() => fileStorageService.downloadFile(file)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span className="max-w-[160px] truncate">{file.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {canManage && (
                   <div className="mt-2.5 flex items-center justify-end gap-1">
                     <button
@@ -672,6 +815,21 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                         <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
                           {sop.summary}
                         </p>
+                        {sop.attachments.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {sop.attachments.map((file) => (
+                              <button
+                                key={file.id}
+                                type="button"
+                                onClick={() => fileStorageService.downloadFile(file)}
+                                className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
+                              >
+                                <Download className="h-3 w-3" />
+                                <span className="max-w-[160px] truncate">{file.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5">
                         <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-800">
@@ -738,7 +896,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
         </div>
       )}
 
-      {/* TAB 3: RESUME BANK (RESTRICTED MANAGER TAB — RBAC DEMO) */}
+      {/* TAB 3: RESUME BANK (RESTRICTED MANAGER TAB — RBAC) */}
       {activeTab === 'resumes' && (
         <div>
           {!canViewResumes ? (
@@ -750,12 +908,8 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                 دسترسی محدود (مخصوص مدیران و منابع انسانی)
               </h3>
               <p className="mt-2 max-w-md text-xs leading-6 text-slate-600">
-                بر اساس ماتریس RBAC، نقش فعلی شما مجوز مشاهده اطلاعات محرمانه متقاضیان استخدام را
-                ندارد. برای تست این بخش در دمو، از سایدبار نقش را به «مدیر ارشد»، «منابع انسانی» یا
-                «مدیر سیستم» تغییر دهید.
-              </p>
-              <p className="mt-3 text-[11px] font-medium text-amber-800">
-                توجه: این کنترل در فاز اول صرفاً نمایشی است و در فاز دوم باید در سمت سرور اعمال شود.
+                بر اساس سیاست کنترل دسترسی سازمانی، سطح دسترسی فعلی شما مجوز مشاهده پرونده متقاضیان
+                استخدام را ندارد.
               </p>
             </div>
           ) : (
@@ -830,9 +984,18 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                   const meta = CANDIDATE_STATUS_META[cand.status];
                   const company = db.companies.find((c) => c.id === cand.companyId);
                   return (
-                    <div
+                    <article
                       key={cand.id}
-                      className="flex flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-xs"
+                      onClick={() => openCandidateEditor(cand)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openCandidateEditor(cand);
+                        }
+                      }}
+                      className="flex cursor-pointer flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -845,11 +1008,39 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                           </p>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${meta.badgeClass}`}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${meta.badgeClass}`}
                         >
                           <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
                           {meta.label}
                         </span>
+                      </div>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <span
+                          className="inline-flex items-center gap-0.5"
+                          aria-label={`امتیاز ${cand.rating}`}
+                        >
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`h-3.5 w-3.5 ${
+                                n <= cand.rating
+                                  ? 'fill-amber-400 text-amber-400'
+                                  : 'text-slate-200'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                        {cand.tags.map((t) => (
+                          <Badge key={t} tone={t === 'فوری' ? 'amber' : 'ice'}>
+                            {t}
+                          </Badge>
+                        ))}
+                        {cand.scheduledInterviewDate && (
+                          <Badge tone="sage" className="tabular-nums">
+                            مصاحبه: {toPersianDigits(cand.scheduledInterviewDate)}
+                          </Badge>
+                        )}
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-600 tabular-nums">
@@ -867,16 +1058,12 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                         <span className="text-[11px] text-slate-400">
                           ارزیاب: {cand.reviewerName}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => openCandidateEditor(cand)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-900"
-                        >
+                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">
                           <Edit3 className="h-3.5 w-3.5" />
-                          <span>به‌روزرسانی وضعیت / یادداشت</span>
-                        </button>
+                          <span>پرونده کامل / زمان‌بندی مصاحبه</span>
+                        </span>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -901,6 +1088,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
             <div className="flex flex-wrap gap-2">
               {liveSelectedCourse.isMandatory && <Badge tone="amber">الزامی</Badge>}
               {liveSelectedCourse.isRestricted && <Badge tone="navy">دسترسی محدود</Badge>}
+              <Badge tone="ice">نوع: {liveSelectedCourse.courseType}</Badge>
               <Badge tone="ice">سطح: {liveSelectedCourse.level}</Badge>
               <Badge tone="slate" className="tabular-nums">
                 مدت: {formatDurationFa(liveSelectedCourse.durationMinutes)}
@@ -908,8 +1096,55 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               <Badge tone="slate" className="tabular-nums">
                 {formatNumberFa(liveSelectedCourse.viewCount)} بازدید
               </Badge>
+              {liveSelectedCourse.expiryJalali && (
+                <Badge tone="amber" className="tabular-nums">
+                  انقضا: {toPersianDigits(liveSelectedCourse.expiryJalali)}
+                </Badge>
+              )}
             </div>
             <p className="text-sm leading-7 text-slate-700">{liveSelectedCourse.description}</p>
+            {liveSelectedCourse.prerequisites && (
+              <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                <strong className="text-slate-800">پیش‌نیازها: </strong>
+                {liveSelectedCourse.prerequisites}
+              </div>
+            )}
+            {liveSelectedCourse.videoUrl && (
+              <button
+                type="button"
+                onClick={() =>
+                  setVideoPreview({
+                    title: liveSelectedCourse.title,
+                    url: liveSelectedCourse.videoUrl ?? '',
+                  })
+                }
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-900 px-4 py-3 text-xs font-bold text-white hover:bg-blue-800"
+              >
+                <PlayCircle className="h-4 w-4 text-amber-300" />
+                پخش ویدیو / مشاهده محتوای آموزشی در همین صفحه
+              </button>
+            )}
+            {liveSelectedCourse.attachments.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-800">فایل‌های پیوست دوره</div>
+                <div className="space-y-1.5">
+                  {liveSelectedCourse.attachments.map((file) => (
+                    <button
+                      key={file.id}
+                      type="button"
+                      onClick={() => fileStorageService.downloadFile(file)}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 hover:bg-sky-50"
+                    >
+                      <span className="truncate font-semibold">{file.name}</span>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-blue-900">
+                        <Download className="h-3.5 w-3.5" />
+                        دانلود ({file.sizeLabel})
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <div className="text-xs text-slate-600">وضعیت مطالعه شما برای این دوره:</div>
               <button
@@ -940,6 +1175,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
         isOpen={courseModalOpen}
         onClose={() => setCourseModalOpen(false)}
         title={editingCourseId ? 'ویرایش دوره آموزشی' : 'افزودن دوره جدید'}
+        maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleCourseSubmit} className="space-y-4" noValidate>
           <div>
@@ -951,7 +1187,7 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">دسته‌بندی</label>
               <select
@@ -968,6 +1204,38 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               </select>
             </div>
             <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">نوع دوره</label>
+              <select
+                value={courseForm.courseType}
+                onChange={(e) =>
+                  setCourseForm({ ...courseForm, courseType: e.target.value as CourseType })
+                }
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+              >
+                <option value="ویدیویی">ویدیویی</option>
+                <option value="متنی">متنی</option>
+                <option value="وبینار">وبینار</option>
+                <option value="ترکیبی">ترکیبی</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">شرکت هدف</label>
+              <select
+                value={courseForm.targetCompanyId}
+                onChange={(e) => setCourseForm({ ...courseForm, targetCompanyId: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+              >
+                <option value="group">کل هلدینگ اوین</option>
+                {db.companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nameFa}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 برچسب دپارتمان
               </label>
@@ -976,6 +1244,19 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
                 value={courseForm.departmentTag}
                 onChange={(e) => setCourseForm({ ...courseForm, departmentTag: e.target.value })}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                تاریخ انقضا (اختیاری)
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={courseForm.expiryJalali ?? ''}
+                onChange={(e) => setCourseForm({ ...courseForm, expiryJalali: e.target.value })}
+                placeholder="1406/12/29"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums"
               />
             </div>
           </div>
@@ -1015,6 +1296,31 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               </select>
             </div>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">پیش‌نیازها</label>
+              <input
+                type="text"
+                value={courseForm.prerequisites}
+                onChange={(e) => setCourseForm({ ...courseForm, prerequisites: e.target.value })}
+                placeholder="مثلاً آشنایی با اصول GMP"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                لینک ویدیو یا منبع (آپارات / YouTube / MP4)
+              </label>
+              <input
+                type="url"
+                dir="ltr"
+                value={courseForm.videoUrl ?? ''}
+                onChange={(e) => setCourseForm({ ...courseForm, videoUrl: e.target.value })}
+                placeholder="https://www.aparat.com/v/..."
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs"
+              />
+            </div>
+          </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">توضیحات</label>
             <textarea
@@ -1024,6 +1330,16 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
               className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
             />
           </div>
+          <FileUploadZone
+            label="بارگذاری فایل‌های پیوست دوره (PDF / Word / اسلاید)"
+            category="course"
+            files={courseAttachments}
+            onAddFile={(file) => setCourseAttachments((prev) => [...prev, file])}
+            onRemoveFile={(fileId) =>
+              setCourseAttachments((prev) => prev.filter((f) => f.id !== fileId))
+            }
+            compact
+          />
           <div className="flex flex-wrap gap-4 text-xs">
             <label className="inline-flex items-center gap-2">
               <input
@@ -1171,6 +1487,18 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
             />
           </div>
 
+          <FileUploadZone
+            label="بارگذاری فایل سند / فرم (PDF یا Word)"
+            accept=".pdf,.doc,.docx,.xlsx"
+            category="sop"
+            files={sopAttachments}
+            onAddFile={(file) => setSopAttachments((prev) => [...prev, file])}
+            onRemoveFile={(fileId) =>
+              setSopAttachments((prev) => prev.filter((f) => f.id !== fileId))
+            }
+            compact
+          />
+
           <label className="inline-flex items-center gap-2 text-xs">
             <input
               type="checkbox"
@@ -1203,78 +1531,296 @@ export function AcademyPage({ db, currentUserId, activeRole }: AcademyPageProps)
         </form>
       </Modal>
 
-      {/* Candidate Status Editor Modal */}
+      {/* Rich Candidate Detail & Evaluation Modal */}
       <Modal
         isOpen={Boolean(editingCandidate)}
-        onClose={() => setEditingCandidate(null)}
-        title={`ارزیابی ${editingCandidate?.fullName ?? ''}`}
-        subtitle={editingCandidate?.targetRole}
+        onClose={() => setEditingCandidateId(null)}
+        title={`پرونده متقاضی: ${editingCandidate?.fullName ?? ''}`}
+        subtitle={
+          editingCandidate
+            ? `${editingCandidate.targetRole} • ${editingCandidate.departmentName}`
+            : undefined
+        }
+        maxWidthClass="max-w-3xl"
       >
         {editingCandidate && (
-          <div className="space-y-4">
-            <div>
-              <label className="mb-2 block text-xs font-semibold text-slate-700">
-                وضعیت متقاضی
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map((st) => {
-                  const meta = CANDIDATE_STATUS_META[st];
-                  return (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setCandStatusDraft(st)}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition ${
-                        candStatusDraft === st
-                          ? `${meta.badgeClass} ring-2 ring-slate-900/10`
-                          : 'border-slate-200 bg-white text-slate-600'
-                      }`}
-                    >
-                      <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                      {meta.label}
-                    </button>
-                  );
-                })}
+          <div className="space-y-5">
+            {/* Contact & Profile Summary */}
+            <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2">
+              <div className="space-y-1.5 text-xs text-slate-700">
+                <div className="flex items-center gap-2">
+                  <Mail className="h-3.5 w-3.5 text-blue-900" />
+                  <span dir="ltr" className="font-mono">
+                    {editingCandidate.email}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 tabular-nums">
+                  <Phone className="h-3.5 w-3.5 text-emerald-700" />
+                  <span dir="ltr">{editingCandidate.phone}</span>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {editingCandidate.linkedinUrl &&
+                    isSafeExternalUrl(editingCandidate.linkedinUrl) && (
+                      <a
+                        href={editingCandidate.linkedinUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200 hover:bg-sky-50"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        پروفایل حرفه‌ای
+                      </a>
+                    )}
+                  {editingCandidate.portfolioUrl &&
+                    isSafeExternalUrl(editingCandidate.portfolioUrl) && (
+                      <a
+                        href={editingCandidate.portfolioUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        نمونه‌کار
+                      </a>
+                    )}
+                </div>
+              </div>
+              <div className="space-y-2 text-xs text-slate-600 tabular-nums">
+                <div>
+                  تحصیلات: <strong className="text-slate-900">{editingCandidate.education}</strong>
+                </div>
+                <div>
+                  سابقه کاری:{' '}
+                  <strong className="text-slate-900">
+                    {toPersianDigits(editingCandidate.experienceYears)} سال
+                  </strong>
+                </div>
+                {editingCandidate.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {editingCandidate.skills.map((skill) => (
+                      <span
+                        key={skill}
+                        className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 ring-1 ring-slate-200"
+                      >
+                        {skill}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                یادداشت مصاحبه و بازخورد
-              </label>
-              <textarea
-                rows={4}
-                value={candNotesDraft}
-                onChange={(e) => setCandNotesDraft(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 outline-none focus:border-blue-900 focus:bg-white"
-              />
+            {/* Resume PDF Upload / Preview / Download */}
+            <FileUploadZone
+              label="فایل رزومه متقاضی (PDF / DOCX)"
+              accept=".pdf,.doc,.docx"
+              category="resume"
+              files={editingCandidate.resumeFile ? [editingCandidate.resumeFile] : []}
+              onAddFile={(file) => {
+                academyService.attachCandidateResume(editingCandidate.id, file);
+                onNotify('فایل رزومه متقاضی پیوست شد.');
+              }}
+              compact
+            />
+
+            {/* Status, Rating & Tags */}
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-slate-700">
+                  وضعیت متقاضی
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['accepted', 'interviewing', 'rejected'] as CandidateStatus[]).map((st) => {
+                    const meta = CANDIDATE_STATUS_META[st];
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setCandStatusDraft(st)}
+                        className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-bold transition ${
+                          candStatusDraft === st
+                            ? `${meta.badgeClass} ring-2 ring-slate-900/10`
+                            : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    امتیاز ارزیابی ({toPersianDigits(candRatingDraft)} از ۵)
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setCandRatingDraft(n)}
+                        className="rounded-lg p-1 hover:bg-amber-50"
+                        aria-label={`امتیاز ${n}`}
+                      >
+                        <Star
+                          className={`h-5 w-5 ${
+                            n <= candRatingDraft
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                    <Tag className="h-3.5 w-3.5" />
+                    برچسب‌ها
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {CANDIDATE_TAGS.map((tag) => {
+                      const active = candTagsDraft.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => toggleCandidateTag(tag)}
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            active
+                              ? 'border-blue-900 bg-blue-900 text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  یادداشت ارزیابی جدید
+                </label>
+                <textarea
+                  rows={3}
+                  value={candNotesDraft}
+                  onChange={(e) => setCandNotesDraft(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-6 outline-none focus:border-blue-900 focus:bg-white"
+                />
+              </div>
+
+              {candError && (
+                <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
+                  {candError}
+                </p>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleCandidateSave}
+                  className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+                >
+                  ذخیره ارزیابی و ثبت در تاریخچه
+                </button>
+              </div>
             </div>
 
-            {candError && (
-              <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-orange-800">
-                {candError}
-              </p>
+            {/* Schedule Interview into Dashboard Jalali Calendar */}
+            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/50 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                  <CalendarPlus className="h-4 w-4 text-blue-900" />
+                  زمان‌بندی جلسه مصاحبه (ثبت مستقیم در تقویم پیشخوان)
+                </h4>
+                {editingCandidate.scheduledInterviewDate && (
+                  <Badge tone="sage" className="tabular-nums">
+                    زمان فعلی: {toPersianDigits(editingCandidate.scheduledInterviewDate)}
+                  </Badge>
+                )}
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={interviewDate}
+                  onChange={(e) => setInterviewDate(e.target.value)}
+                  placeholder="1405-10-05"
+                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                />
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={interviewTime}
+                  onChange={(e) => setInterviewTime(e.target.value)}
+                  placeholder="10:30"
+                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
+                />
+                <input
+                  type="text"
+                  value={interviewLocation}
+                  onChange={(e) => setInterviewLocation(e.target.value)}
+                  placeholder="محل یا لینک جلسه"
+                  className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs"
+                />
+              </div>
+              {interviewError && (
+                <p className="rounded-xl bg-orange-50 px-3 py-1.5 text-[11px] text-orange-800">
+                  {interviewError}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleScheduleInterview}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                افزودن جلسه مصاحبه به تقویم
+              </button>
+            </div>
+
+            {/* Audit History Timeline */}
+            {editingCandidate.statusHistory.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-slate-800">تاریخچه تغییرات وضعیت</h4>
+                <div className="max-h-40 space-y-2 overflow-y-auto rounded-2xl border border-slate-100 bg-slate-50/70 p-3">
+                  {[...editingCandidate.statusHistory].reverse().map((h) => (
+                    <div
+                      key={h.id}
+                      className="flex flex-wrap items-start justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[11px] ring-1 ring-slate-100"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-slate-900">
+                          {CANDIDATE_STATUS_META[h.status].label}
+                        </span>{' '}
+                        <span className="text-slate-500">توسط {h.changedBy}</span>
+                        <p className="mt-0.5 text-slate-600">{h.note}</p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
+                        {h.changedAt}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
-
-            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setEditingCandidate(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs"
-              >
-                انصراف
-              </button>
-              <button
-                type="button"
-                onClick={handleCandidateSave}
-                className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white"
-              >
-                ذخیره وضعیت
-              </button>
-            </div>
           </div>
         )}
       </Modal>
+
+      <VideoEmbedModal
+        isOpen={Boolean(videoPreview)}
+        onClose={() => setVideoPreview(null)}
+        title={videoPreview?.title ?? ''}
+        url={videoPreview?.url}
+      />
     </div>
   );
 }

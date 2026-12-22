@@ -1,4 +1,12 @@
-import type { CompanyMembership, Department, Employee, EmployeePost, UserRole } from '../types';
+import type {
+  CompanyMembership,
+  Department,
+  Employee,
+  EmployeePost,
+  NotificationPrefs,
+  StoredFile,
+  UserRole,
+} from '../types';
 import { canAssignRole } from '../utils/permissions';
 import { formatTimeNowFa, generateId } from '../utils/persian';
 import {
@@ -33,6 +41,18 @@ function assertUniqueEmail(email: string, excludeEmployeeId?: string): void {
     );
   if (conflict) {
     throw new Error('این ایمیل سازمانی قبلاً برای همکار دیگری ثبت شده است.');
+  }
+}
+
+function assertUniqueHandle(handle: string, excludeEmployeeId?: string): void {
+  const normalized = handle.trim().toLowerCase().replace(/^@+/, '');
+  const conflict = dataStore
+    .getState()
+    .employees.find(
+      (e) => e.id !== excludeEmployeeId && e.handle.trim().toLowerCase() === normalized,
+    );
+  if (conflict) {
+    throw new Error(`نام کاربری @${normalized} قبلاً توسط همکار دیگری ثبت شده است.`);
   }
 }
 
@@ -169,15 +189,20 @@ export const orgService = {
     }
     const db = dataStore.getState();
     assertUniqueEmail(parsed.email);
+    assertUniqueHandle(parsed.handle);
     assertValidMemberships(parsed.memberships, db.departments);
 
     const created: Employee = {
       id: generateId('emp'),
       fullName: parsed.fullName,
+      handle: parsed.handle,
       avatarInitials: computeInitials(parsed.fullName),
       avatarColor: parsed.avatarColor,
+      avatarStyle: parsed.avatarStyle ?? 0,
       email: parsed.email,
       phoneExt: parsed.phoneExt,
+      directPhone: parsed.directPhone,
+      linkedinUrl: parsed.linkedinUrl,
       systemRole: parsed.systemRole,
       primaryTitle: parsed.primaryTitle,
       bio: parsed.bio,
@@ -186,9 +211,24 @@ export const orgService = {
       birthMonthDay: '06-15',
       age: parsed.age,
       daysAtCompany: 1,
+      skills: parsed.skills ?? [],
+      languages: parsed.languages ?? ['فارسی'],
+      officeLocation: parsed.officeLocation ?? 'دفتر مرکزی',
+      managerId: parsed.managerId ?? null,
+      roleHistory: [
+        { roleTitle: parsed.primaryTitle, companyName: 'گروه دارویی اوین', period: '۱۴۰۵ تاکنون' },
+      ],
       achievements: ['همکار تازه‌وارد گروه دارویی اوین'],
       memberships: parsed.memberships,
       certificates: [],
+      personalDocuments: [],
+      leaveBalanceDays: 20,
+      notificationPrefs: {
+        birthdayAlerts: true,
+        courseReminders: true,
+        chatSound: true,
+        calendarEmails: true,
+      },
       posts: [],
     };
     dataStore.update((current) => ({
@@ -213,6 +253,7 @@ export const orgService = {
       throw new Error('فقط مدیر سیستم مجاز به تغییر نقش «مدیر سیستم» است.');
     }
     assertUniqueEmail(parsed.email, id);
+    assertUniqueHandle(parsed.handle, id);
     assertValidMemberships(parsed.memberships, db.departments);
 
     dataStore.update((current) => ({
@@ -222,16 +263,24 @@ export const orgService = {
           ? {
               ...emp,
               fullName: parsed.fullName,
+              handle: parsed.handle,
               avatarInitials: computeInitials(parsed.fullName),
               avatarColor: parsed.avatarColor,
+              avatarStyle: parsed.avatarStyle ?? emp.avatarStyle,
               email: parsed.email,
               phoneExt: parsed.phoneExt,
+              directPhone: parsed.directPhone ?? emp.directPhone,
+              linkedinUrl: parsed.linkedinUrl ?? emp.linkedinUrl,
+              officeLocation: parsed.officeLocation ?? emp.officeLocation,
               systemRole: parsed.systemRole,
               primaryTitle: parsed.primaryTitle,
               bio: parsed.bio,
               officialJobDescription: parsed.officialJobDescription,
               joinDate: parsed.joinDate,
               age: parsed.age,
+              managerId: parsed.managerId !== undefined ? parsed.managerId : emp.managerId,
+              skills: parsed.skills ?? emp.skills,
+              languages: parsed.languages ?? emp.languages,
               memberships: parsed.memberships,
             }
           : emp,
@@ -249,9 +298,36 @@ export const orgService = {
     }));
   },
 
+  removeEmployeeFromDepartment(employeeId: string, departmentId: string): void {
+    const db = dataStore.getState();
+    const emp = db.employees.find((e) => e.id === employeeId);
+    if (!emp) return;
+    if (emp.memberships.length <= 1) {
+      throw new Error(
+        'این همکار فقط در همین دپارتمان عضویت دارد؛ برای انتقال ابتدا واحد دیگری را اضافه کنید یا پروفایل را ویرایش نمایید.',
+      );
+    }
+    const nextMemberships = emp.memberships.filter((m) => m.departmentId !== departmentId);
+    if (!nextMemberships.some((m) => m.isPrimary)) {
+      nextMemberships[0] = { ...nextMemberships[0], isPrimary: true };
+    }
+    dataStore.update((current) => ({
+      ...current,
+      employees: current.employees.map((e) =>
+        e.id === employeeId ? { ...e, memberships: nextMemberships } : e,
+      ),
+      departments: current.departments.map((d) =>
+        d.id === departmentId && d.headEmployeeId === employeeId
+          ? { ...d, headEmployeeId: null }
+          : d,
+      ),
+    }));
+  },
+
   updateOwnProfile(employeeId: string, input: ProfileUpdateInput): void {
     const parsed = profileUpdateSchema.parse(input);
     assertUniqueEmail(parsed.email, employeeId);
+    assertUniqueHandle(parsed.handle, employeeId);
 
     dataStore.update((db) => ({
       ...db,
@@ -259,10 +335,51 @@ export const orgService = {
         emp.id === employeeId
           ? {
               ...emp,
+              handle: parsed.handle,
               bio: parsed.bio,
               email: parsed.email,
+              directPhone: parsed.directPhone ?? emp.directPhone,
+              phoneExt: parsed.phoneExt,
+              linkedinUrl: parsed.linkedinUrl,
+              officeLocation: parsed.officeLocation,
+              skills: parsed.skills,
+              languages: parsed.languages,
               avatarColor: parsed.avatarColor,
+              avatarStyle: parsed.avatarStyle,
+              avatarPhotoUrl:
+                parsed.avatarPhotoUrl !== undefined ? parsed.avatarPhotoUrl : emp.avatarPhotoUrl,
             }
+          : emp,
+      ),
+    }));
+  },
+
+  updateNotificationPrefs(employeeId: string, prefs: NotificationPrefs): void {
+    dataStore.update((db) => ({
+      ...db,
+      employees: db.employees.map((emp) =>
+        emp.id === employeeId ? { ...emp, notificationPrefs: prefs } : emp,
+      ),
+    }));
+  },
+
+  addPersonalDocument(employeeId: string, file: StoredFile): void {
+    dataStore.update((db) => ({
+      ...db,
+      employees: db.employees.map((emp) =>
+        emp.id === employeeId
+          ? { ...emp, personalDocuments: [file, ...emp.personalDocuments] }
+          : emp,
+      ),
+    }));
+  },
+
+  removePersonalDocument(employeeId: string, fileId: string): void {
+    dataStore.update((db) => ({
+      ...db,
+      employees: db.employees.map((emp) =>
+        emp.id === employeeId
+          ? { ...emp, personalDocuments: emp.personalDocuments.filter((f) => f.id !== fileId) }
           : emp,
       ),
     }));

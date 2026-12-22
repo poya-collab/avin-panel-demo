@@ -46,7 +46,7 @@ interface DashboardPageProps {
   onOpenHrDrawer: () => void;
   onOpenChatDrawer: () => void;
   onAddNewsToCalendar: (event: NewsEvent) => void;
-  onCongratulateBirthday: (employeeId: string) => void;
+  onCongratulateBirthday: (employeeId: string, greetingTemplate?: string) => void;
   onOpenEmployeeProfile: (employeeId: string) => void;
   onNotify: (message: string) => void;
 }
@@ -150,7 +150,9 @@ export function DashboardPage({
   const challengePercent = Math.min(100, Math.round((db.challenge.totalPoints / 5000) * 100));
 
   const activeScopeLabel =
-    activeCompanyId === 'all' ? 'هلدینگ اوین' : getCompanyBrand(activeCompanyId).nameFa;
+    activeCompanyId === 'all'
+      ? 'هلدینگ اوین'
+      : getCompanyBrand(activeCompanyId, db.companies).nameFa;
 
   const handleChallengeComment = () => {
     try {
@@ -563,7 +565,8 @@ export function DashboardPage({
                                 </span>
                                 <Avatar
                                   initials={emp?.avatarInitials ?? 'هم'}
-                                  colorClass={emp?.avatarColor}
+                                  styleIndex={emp?.avatarStyle}
+                                  photoUrl={emp?.avatarPhotoUrl}
                                   size="xs"
                                 />
                                 <div className="min-w-0">
@@ -734,11 +737,11 @@ export function DashboardPage({
                   notif.type === 'birthday' ? 'تبریک' : notif.employeeId ? 'پروفایل' : 'مشاهده';
                 const handleAction = () => {
                   if (notif.type === 'birthday' && notif.employeeId) {
-                    onCongratulateBirthday(notif.employeeId);
+                    onCongratulateBirthday(notif.employeeId, notif.greetingTemplate);
                   } else if (notif.employeeId) {
                     onOpenEmployeeProfile(notif.employeeId);
                   } else {
-                    onNavigate('academy');
+                    onNavigate(notif.targetRoute ?? 'academy');
                   }
                 };
                 return (
@@ -774,7 +777,8 @@ export function DashboardPage({
             <div className="mt-4 flex items-center gap-3.5">
               <Avatar
                 initials={birthdayEmployee.avatarInitials}
-                colorClass={birthdayEmployee.avatarColor}
+                styleIndex={birthdayEmployee.avatarStyle}
+                photoUrl={birthdayEmployee.avatarPhotoUrl}
                 size="lg"
               />
               <div className="min-w-0">
@@ -789,7 +793,12 @@ export function DashboardPage({
             </div>
             <button
               type="button"
-              onClick={() => onCongratulateBirthday(birthdayEmployee.id)}
+              onClick={() =>
+                onCongratulateBirthday(
+                  birthdayEmployee.id,
+                  `${birthdayEmployee.fullName.split(' ')[0]} عزیز، تولدت مبارک! با آرزوی سلامتی و موفقیت روزافزون در کنار تیم گروه دارویی اوین.`,
+                )
+              }
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-900"
             >
               <MessageCircle className="h-4 w-4 text-amber-300" />

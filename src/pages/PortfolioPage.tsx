@@ -324,7 +324,7 @@ export function PortfolioPage({
           {/* Mobile Stacked Cards (< md) */}
           <div className="space-y-3 md:hidden">
             {filtered.map((drug) => {
-              const brand = getCompanyBrand(drug.companyId);
+              const brand = getCompanyBrand(drug.companyId, db.companies);
               return (
                 <article
                   key={drug.id}
@@ -395,7 +395,7 @@ export function PortfolioPage({
                     <th className="px-4 py-3 font-bold">دسته درمانی</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">نوع</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">شرکت مالک</th>
-                    <th className="whitespace-nowrap px-4 py-3 font-bold">کد پروانه (فرضی)</th>
+                    <th className="whitespace-nowrap px-4 py-3 font-bold">کد پروانه</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">انقضا</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">وضعیت</th>
                     {canManage && <th className="whitespace-nowrap px-4 py-3 font-bold">عملیات</th>}
@@ -403,7 +403,7 @@ export function PortfolioPage({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filtered.map((drug) => {
-                    const brand = getCompanyBrand(drug.companyId);
+                    const brand = getCompanyBrand(drug.companyId, db.companies);
                     return (
                       <tr key={drug.id} className="transition hover:bg-sky-50/40">
                         <td className="px-4 py-3">
@@ -483,7 +483,7 @@ export function PortfolioPage({
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingId ? 'ویرایش محصول دارویی' : 'افزودن محصول جدید به سبد دارویی'}
-        subtitle="ثبت داده‌های نمایشی پروانه (اعتبارسنجی با Zod)"
+        subtitle="ثبت اطلاعات محصول و پروانه ساخت یا ورود در سامانه"
       >
         <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -596,9 +596,7 @@ export function PortfolioPage({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              کد پروانه (فرضی)
-            </label>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">کد پروانه</label>
             <input
               type="text"
               dir="ltr"

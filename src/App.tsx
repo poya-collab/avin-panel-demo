@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ChatDrawer } from './components/chat/ChatDrawer';
 import { HrAnalyticsDrawer } from './components/dashboard/HrAnalyticsDrawer';
+import { CreateCompanyModal } from './components/modals/CreateCompanyModal';
 import { EmployeeProfileModal } from './components/profile/EmployeeProfileModal';
 import { AcademyPage } from './pages/AcademyPage';
 import { AiHubPage } from './pages/AiHubPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ImportCenterPage } from './pages/ImportCenterPage';
 import { LoginPage } from './pages/LoginPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { NewsEventsPage } from './pages/NewsEventsPage';
@@ -35,6 +37,7 @@ const VALID_ROUTES: RouteId[] = [
   'academy',
   'messages',
   'ai-hub',
+  'import',
   'profile',
 ];
 
@@ -50,7 +53,9 @@ export function App() {
 
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
   const [chatInitialThreadId, setChatInitialThreadId] = useState<string | null>(null);
+  const [chatInitialDraft, setChatInitialDraft] = useState<string | null>(null);
   const [hrDrawerOpen, setHrDrawerOpen] = useState(false);
+  const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
   const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -88,11 +93,11 @@ export function App() {
     setSession(next);
   };
 
-  const handleDemoLogin = () => {
-    const next = authService.loginAsDemoAdmin();
+  const handleExecutiveLogin = () => {
+    const next = authService.loginAsExecutive();
     setSession(next);
     navigate('dashboard');
-    showToast('خوش آمدید! وارد نسخه دموی مدیریتی شدید.');
+    showToast('خوش آمدید! وارد پورتال سازمانی گروه دارویی اوین شدید.');
   };
 
   const handleEmailLogin = (email: string): string | null => {
@@ -116,22 +121,22 @@ export function App() {
 
   const handleRoleChange = (role: UserRole) => {
     if (!session) return;
-    const next = authService.switchRoleForDemo(session, role);
+    const next = authService.switchRoleView(session, role);
     setSession(next);
-    showToast('نقش کاربری دمو به‌روزرسانی شد.');
+    showToast('نمای سطح دسترسی به‌روزرسانی شد.');
   };
 
-  const handleResetDemo = () => {
-    if (!session || !hasPermission(session.role, 'demo:reset')) {
-      showToast('فقط مدیر سیستم مجاز به بازنشانی داده‌های دمو است.');
+  const handleResetPortal = () => {
+    if (!session || !hasPermission(session.role, 'portal:reset')) {
+      showToast('فقط مدیر سیستم مجاز به بازنشانی داده‌های سامانه است.');
       return;
     }
     const confirmed = window.confirm(
-      'آیا از بازنشانی همه داده‌های دمو به حالت اولیه مطمئن هستید؟ تمامی تغییرات ذخیره‌شده پاک خواهند شد.',
+      'آیا از بازنشانی داده‌های سامانه به وضعیت اولیه مطمئن هستید؟ تمامی تغییرات ذخیره‌شده بازگردانی خواهند شد.',
     );
     if (!confirmed) return;
-    dataStore.resetDemoData();
-    showToast('داده‌های دمو با موفقیت به حالت اولیه بازنشانی شدند.');
+    dataStore.resetPortalData();
+    showToast('داده‌های سامانه با موفقیت بازنشانی شدند.');
   };
 
   const currentUser = session
@@ -150,12 +155,13 @@ export function App() {
     }
   }, [session, currentUser]);
 
-  const handleStartDirectChat = (targetEmployeeId: string) => {
+  const handleStartDirectChat = (targetEmployeeId: string, greetingDraft?: string) => {
     if (!currentUser) return;
     try {
       const thread = chatService.ensureDirectThread(currentUser.id, targetEmployeeId);
       setProfileModalEmployeeId(null);
       setChatInitialThreadId(thread.id);
+      setChatInitialDraft(greetingDraft ?? null);
       setChatDrawerOpen(true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'امکان شروع گفتگو وجود ندارد.');
@@ -171,6 +177,7 @@ export function App() {
     ]);
     setProfileModalEmployeeId(null);
     setChatInitialThreadId(thread.id);
+    setChatInitialDraft(null);
     setChatDrawerOpen(true);
   };
 
@@ -188,7 +195,7 @@ export function App() {
     return (
       <LoginPage
         companies={db.companies}
-        onDemoLogin={handleDemoLogin}
+        onExecutiveLogin={handleExecutiveLogin}
         onEmailLogin={handleEmailLogin}
       />
     );
@@ -209,15 +216,17 @@ export function App() {
         companies={db.companies}
         activeCompanyId={activeCompanyId}
         onCompanyChange={handleCompanyChange}
+        onOpenCreateCompany={() => setCreateCompanyOpen(true)}
         currentUser={currentUser}
         activeRole={session.role}
         onRoleChange={handleRoleChange}
         unreadChatCount={unreadChatCount}
         onOpenChatDrawer={() => {
           setChatInitialThreadId(null);
+          setChatInitialDraft(null);
           setChatDrawerOpen(true);
         }}
-        onResetDemo={handleResetDemo}
+        onResetPortal={handleResetPortal}
         onLogout={handleLogout}
       >
         {route === 'dashboard' && (
@@ -231,6 +240,7 @@ export function App() {
             onOpenHrDrawer={() => setHrDrawerOpen(true)}
             onOpenChatDrawer={() => {
               setChatInitialThreadId(null);
+              setChatInitialDraft(null);
               setChatDrawerOpen(true);
             }}
             onAddNewsToCalendar={handleAddNewsToCalendar}
@@ -263,19 +273,36 @@ export function App() {
             activeRole={session.role}
             activeCompanyId={activeCompanyId}
             onCompanyChange={handleCompanyChange}
+            onOpenCreateCompany={() => setCreateCompanyOpen(true)}
             onOpenEmployeeProfile={setProfileModalEmployeeId}
+            onNotify={showToast}
           />
         )}
         {route === 'academy' && (
-          <AcademyPage db={db} currentUserId={currentUser.id} activeRole={session.role} />
+          <AcademyPage
+            db={db}
+            currentUserId={currentUser.id}
+            actorName={currentUser.fullName}
+            activeRole={session.role}
+            onNotify={showToast}
+          />
         )}
         {route === 'messages' && <MessagesPage db={db} currentUserId={currentUser.id} />}
-        {route === 'ai-hub' && <AiHubPage />}
+        {route === 'ai-hub' && <AiHubPage db={db} activeRole={session.role} onNotify={showToast} />}
+        {route === 'import' && (
+          <ImportCenterPage
+            db={db}
+            activeRole={session.role}
+            actorName={currentUser.fullName}
+            onNotify={showToast}
+          />
+        )}
         {route === 'profile' && (
           <ProfilePage
             db={db}
             currentUser={currentUser}
             onOpenPublicProfile={setProfileModalEmployeeId}
+            onNavigate={navigate}
           />
         )}
       </AppShell>
@@ -299,6 +326,17 @@ export function App() {
         employees={db.employees}
         currentUserId={currentUser.id}
         initialThreadId={chatInitialThreadId}
+        initialDraftText={chatInitialDraft}
+      />
+
+      <CreateCompanyModal
+        isOpen={createCompanyOpen}
+        onClose={() => setCreateCompanyOpen(false)}
+        activeRole={session.role}
+        onCreated={(company) => {
+          handleCompanyChange(company.id);
+          showToast(`شرکت «${company.nameFa}» با موفقیت اضافه شد.`);
+        }}
       />
 
       <EmployeeProfileModal
@@ -310,6 +348,7 @@ export function App() {
         onClose={() => setProfileModalEmployeeId(null)}
         onStartDirectChat={handleStartDirectChat}
         onStartGroupChat={handleStartGroupChat}
+        onOpenEmployee={setProfileModalEmployeeId}
       />
 
       {toast && (

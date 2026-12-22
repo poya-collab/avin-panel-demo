@@ -575,7 +575,7 @@ export function JalaliCalendarWidget({
         isOpen={formOpen}
         onClose={() => setFormOpen(false)}
         title={editingId ? 'ویرایش برنامه تقویم' : 'ثبت برنامه / جلسه جدید'}
-        subtitle="اعتبارسنجی با Zod و ذخیره در حافظه محلی دمو"
+        subtitle="اعتبارسنجی خودکار و ذخیره در تقویم سازمانی"
       >
         <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
           <div>

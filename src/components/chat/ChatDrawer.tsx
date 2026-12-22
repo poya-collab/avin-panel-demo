@@ -13,6 +13,7 @@ interface ChatDrawerProps {
   employees: Employee[];
   currentUserId: string;
   initialThreadId?: string | null;
+  initialDraftText?: string | null;
 }
 
 export function ChatDrawer({
@@ -23,6 +24,7 @@ export function ChatDrawer({
   employees,
   currentUserId,
   initialThreadId,
+  initialDraftText,
 }: ChatDrawerProps) {
   const [activeThreadId, setActiveThreadId] = useState<string>(
     initialThreadId ?? threads[0]?.id ?? '',
@@ -42,6 +44,12 @@ export function ChatDrawer({
       setActiveThreadId(threads[0].id);
     }
   }, [initialThreadId, threads, activeThreadId]);
+
+  useEffect(() => {
+    if (isOpen && initialDraftText) {
+      setDraft(initialDraftText);
+    }
+  }, [isOpen, initialDraftText]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -106,7 +114,7 @@ export function ChatDrawer({
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-5 py-4 text-white">
           <div>
             <h3 className="text-sm font-bold">گفتگوی سریع همکاران</h3>
-            <p className="text-[11px] text-slate-300">پیام‌رسان داخلی (نسخه نمایشی)</p>
+            <p className="text-[11px] text-slate-300">پیام‌رسان داخلی گروه دارویی اوین</p>
           </div>
           <button
             type="button"
@@ -161,7 +169,8 @@ export function ChatDrawer({
                   {!isMe && (
                     <Avatar
                       initials={sender?.avatarInitials ?? 'هم'}
-                      colorClass={sender?.avatarColor}
+                      styleIndex={sender?.avatarStyle}
+                      photoUrl={sender?.avatarPhotoUrl}
                       size="xs"
                     />
                   )}
@@ -173,8 +182,16 @@ export function ChatDrawer({
                     }`}
                   >
                     {!isMe && activeThread?.type === 'group' && (
-                      <div className="mb-1 text-[10px] font-bold text-blue-900">
-                        {sender?.fullName}
+                      <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold text-blue-900">
+                        <span>{sender?.fullName}</span>
+                        {sender?.handle && (
+                          <span
+                            dir="ltr"
+                            className="font-mono text-[9px] font-medium text-slate-400"
+                          >
+                            @{sender.handle}
+                          </span>
+                        )}
                       </div>
                     )}
                     <p>{msg.text}</p>
@@ -238,7 +255,7 @@ export function ChatDrawer({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50"
-              title="پیوست فایل (شبیه‌سازی دمو)"
+              title="پیوست فایل"
               aria-label="پیوست فایل"
             >
               <Paperclip className="h-4 w-4" />

@@ -1,4 +1,12 @@
 import type { AiAssistant, PortalDatabase } from '../types';
+import {
+  createSeedKnowledgeDocs,
+  enrichCandidates,
+  enrichCompanies,
+  enrichCourses,
+  enrichEmployees,
+  enrichSops,
+} from './seedEnricher';
 import { createSeedCalendarEvents, createSeedDrugPortfolio } from './seedExtensions';
 
 export const AVATAR_PALETTE = [
@@ -73,8 +81,15 @@ export const AI_ASSISTANTS: AiAssistant[] = [
 ];
 
 export function createSeedDatabase(): PortalDatabase {
-  return {
-    version: 2,
+  const raw: Omit<PortalDatabase, 'companies' | 'employees' | 'courses' | 'sops' | 'candidates'> & {
+    companies: Parameters<typeof enrichCompanies>[0];
+    employees: Parameters<typeof enrichEmployees>[0];
+    courses: Parameters<typeof enrichCourses>[0];
+    sops: Parameters<typeof enrichSops>[0];
+    candidates: Parameters<typeof enrichCandidates>[0];
+  } = {
+    version: 3,
+    knowledgeDocs: createSeedKnowledgeDocs(),
     calendarEvents: createSeedCalendarEvents(),
     drugPortfolio: createSeedDrugPortfolio(),
     companies: [
@@ -350,7 +365,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'دکتر آرش رادمهر',
         avatarInitials: 'آر',
         avatarColor: 'bg-slate-800 text-white',
-        email: 'a.radmehr@avinpharma.demo',
+        email: 'a.radmehr@avin-pharma.example',
         phoneExt: '۱۰۱',
         systemRole: 'admin',
         primaryTitle: 'مدیرعامل گروه دارویی اوین',
@@ -423,7 +438,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'سارا کاظمی',
         avatarInitials: 'سک',
         avatarColor: 'bg-emerald-700 text-white',
-        email: 's.kazemi@avinpharma.demo',
+        email: 's.kazemi@avin-pharma.example',
         phoneExt: '۱۲۴',
         systemRole: 'manager',
         primaryTitle: 'مدیر تضمین کیفیت گروه (QA)',
@@ -481,7 +496,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'دکتر نیما فرهادی',
         avatarInitials: 'نف',
         avatarColor: 'bg-blue-900 text-white',
-        email: 'n.farhadi@avinpharma.demo',
+        email: 'n.farhadi@avin-pharma.example',
         phoneExt: '۱۴۲',
         systemRole: 'manager',
         primaryTitle: 'مدیر رگولاتوری و امور دارویی',
@@ -528,7 +543,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'امیرحسین مرادی',
         avatarInitials: 'ام',
         avatarColor: 'bg-sky-700 text-white',
-        email: 'a.moradi@avinpharma.demo',
+        email: 'a.moradi@avin-pharma.example',
         phoneExt: '۱۱۵',
         systemRole: 'manager',
         primaryTitle: 'مدیر فروش و بازرگانی گروه',
@@ -567,7 +582,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'مهسا شریفی',
         avatarInitials: 'مش',
         avatarColor: 'bg-amber-600 text-white',
-        email: 'm.sharifi@avinpharma.demo',
+        email: 'm.sharifi@avin-pharma.example',
         phoneExt: '۲۰۳',
         systemRole: 'manager',
         primaryTitle: 'مدیر مالی و برنامه‌ریزی گروه',
@@ -614,7 +629,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'الهام نوری',
         avatarInitials: 'ان',
         avatarColor: 'bg-teal-700 text-white',
-        email: 'e.noori@avinpharma.demo',
+        email: 'e.noori@avin-pharma.example',
         phoneExt: '۱۶۰',
         systemRole: 'hr',
         primaryTitle: 'مدیر منابع انسانی گروه',
@@ -668,7 +683,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'پویا رضوانی',
         avatarInitials: 'پر',
         avatarColor: 'bg-indigo-800 text-white',
-        email: 'p.rezvani@avinpharma.demo',
+        email: 'p.rezvani@avin-pharma.example',
         phoneExt: '۱۸۸',
         systemRole: 'employee',
         primaryTitle: 'مدیر مارکتینگ و ارتباطات علمی',
@@ -740,7 +755,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'فرزاد توکلی',
         avatarInitials: 'فت',
         avatarColor: 'bg-cyan-800 text-white',
-        email: 'f.tavakoli@avinpharma.demo',
+        email: 'f.tavakoli@avin-pharma.example',
         phoneExt: '۲۱۵',
         systemRole: 'manager',
         primaryTitle: 'رئیس فروش بیمارستانی دارو درمان پارس',
@@ -769,7 +784,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'نگار سلیمانی',
         avatarInitials: 'نس',
         avatarColor: 'bg-slate-800 text-white',
-        email: 'n.soleimani@avinpharma.demo',
+        email: 'n.soleimani@avin-pharma.example',
         phoneExt: '۲۳۱',
         systemRole: 'employee',
         primaryTitle: 'کارشناس ارشد مالی',
@@ -806,7 +821,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'کیوان بهرامی',
         avatarInitials: 'کب',
         avatarColor: 'bg-blue-900 text-white',
-        email: 'k.bahrami@avinpharma.demo',
+        email: 'k.bahrami@avin-pharma.example',
         phoneExt: '۲۴۰',
         systemRole: 'employee',
         primaryTitle: 'کارشناس ارشد رگولاتوری',
@@ -835,7 +850,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'مریم اکبری',
         avatarInitials: 'ما',
         avatarColor: 'bg-emerald-700 text-white',
-        email: 'm.akbari@avinpharma.demo',
+        email: 'm.akbari@avin-pharma.example',
         phoneExt: '۳۱۱',
         systemRole: 'employee',
         primaryTitle: 'کارشناس ارشد تضمین کیفیت',
@@ -864,7 +879,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'شایان حیدری',
         avatarInitials: 'شح',
         avatarColor: 'bg-sky-700 text-white',
-        email: 's.heydari@avinpharma.demo',
+        email: 's.heydari@avin-pharma.example',
         phoneExt: '۳۲۵',
         systemRole: 'employee',
         primaryTitle: 'سرپرست بازرگانی خارجی',
@@ -1022,7 +1037,7 @@ export function createSeedDatabase(): PortalDatabase {
       title: 'چالش سلامتی و مهربانی: امروز ۴ کیلومتر دویدم',
       subtitle: 'هر ۱۰۰ امتیاز ثبت‌شده توسط همکاران، به کمک نقدی شرکت به خیریه تبدیل می‌شود.',
       goalLabel: 'هدف ماهانه: ۵,۰۰۰ امتیاز',
-      charityName: 'بنیاد حمایت از بیماران نیازمند (نمونه دمو)',
+      charityName: 'بنیاد حمایت از بیماران نیازمند',
       pointsToTomanRate: 25000,
       totalPoints: 3420,
       myCheckInToday: false,
@@ -1053,32 +1068,37 @@ export function createSeedDatabase(): PortalDatabase {
         id: 'notif-01',
         type: 'birthday',
         title: 'تولد سارا کاظمی مبارک!',
-        description: 'امروز سالروز تولد مدیر تضمین کیفیت گروه است. یک پیام تبریک کوتاه ارسال کنید.',
+        description: 'امروز سالروز تولد مدیر تضمین کیفیت گروه است.',
         dateLabel: 'امروز',
         employeeId: 'emp-02',
+        greetingTemplate:
+          'سارا جان، زادروزت مبارک! برایت سالی سرشار از سلامتی، آرامش و موفقیت در گروه دارویی اوین آرزو می‌کنم.',
       },
       {
         id: 'notif-02',
         type: 'anniversary',
-        title: '۲۰۰ روز از حضورتان در اوین دارو می‌گذرد',
-        description: 'به پویا رضوانی بابت ۲۰۰ روز همراهی اثرگذار در واحد مارکتینگ تبریک می‌گوییم.',
+        title: '۲۰۰ روز از حضور پویا رضوانی در اوین دارو می‌گذرد',
+        description: 'تبریک ۲۰۰ روز همراهی اثرگذار در واحد مارکتینگ و ارتباطات علمی.',
         dateLabel: 'امروز',
         employeeId: 'emp-07',
+        greetingTemplate:
+          'پویا جان، ۲۰۰ روز همراهی اثرگذارت با گروه دارویی اوین مبارک! ممنون از انرژی و تلاش‌هایت.',
       },
       {
         id: 'notif-03',
         type: 'new_hire',
-        title: 'خوشامدگویی به همکار جدید در دنیادارو سپهر',
-        description: 'شایان حیدری به عنوان سرپرست بازرگانی خارجی به تیم فروش و بازرگانی پیوست.',
+        title: 'خوشامدگویی به شایان حیدری در دنیادارو سپهر',
+        description: 'سرپرست جدید بازرگانی خارجی به تیم فروش و بازرگانی پیوست.',
         dateLabel: 'این هفته',
         employeeId: 'emp-12',
       },
       {
         id: 'notif-04',
         type: 'milestone',
-        title: 'به‌روزرسانی دستورالعمل SOP-QA-014',
-        description: 'نسخه جدید Rev 03 در مرکز فرم‌ها و SOPهای آکادمی اوین منتشر شد.',
+        title: 'به‌روزرسانی دستورالعمل SOP-QA-014 (Rev 03)',
+        description: 'نسخه جدید در مرکز فرم‌ها و SOPهای آکادمی اوین منتشر شد.',
         dateLabel: '۲ روز پیش',
+        targetRoute: 'academy',
       },
     ],
     courses: [
@@ -1456,5 +1476,14 @@ export function createSeedDatabase(): PortalDatabase {
         timestamp: 'دیروز',
       },
     ],
+  };
+
+  return {
+    ...raw,
+    companies: enrichCompanies(raw.companies),
+    employees: enrichEmployees(raw.employees),
+    courses: enrichCourses(raw.courses),
+    sops: enrichSops(raw.sops),
+    candidates: enrichCandidates(raw.candidates),
   };
 }

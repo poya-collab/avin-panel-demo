@@ -119,7 +119,8 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                 ) : (
                   <Avatar
                     initials={otherEmp?.avatarInitials ?? 'هم'}
-                    colorClass={otherEmp?.avatarColor}
+                    styleIndex={otherEmp?.avatarStyle}
+                    photoUrl={otherEmp?.avatarPhotoUrl}
                     size="sm"
                   />
                 )}
@@ -130,6 +131,11 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                       {thr.lastMessageAt}
                     </span>
                   </div>
+                  {thr.type === 'direct' && otherEmp?.handle && (
+                    <div dir="ltr" className="text-right font-mono text-[10px] text-slate-400">
+                      @{otherEmp.handle}
+                    </div>
+                  )}
                   <p className="mt-0.5 truncate text-[11px] text-slate-500">
                     {lastMsg?.text ?? 'بدون پیام'}
                   </p>
@@ -166,12 +172,18 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
               <p className="text-[11px] text-slate-500 tabular-nums">
                 {activeThread?.type === 'group'
                   ? `${toPersianDigits(activeThread.participantIds.length)} عضو فعال`
-                  : 'گفتگوی خصوصی'}
+                  : (() => {
+                      const peerId = activeThread?.participantIds.find(
+                        (id) => id !== currentUserId,
+                      );
+                      const peer = db.employees.find((e) => e.id === peerId);
+                      return peer?.handle ? `@${peer.handle}` : 'گفتگوی خصوصی';
+                    })()}
               </p>
             </div>
           </div>
           <span className="hidden shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 sm:inline-flex">
-            پیوست فایل دمو فعال
+            ارسال پیوست فعال
           </span>
         </div>
 
@@ -187,7 +199,8 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                 {!isMe && (
                   <Avatar
                     initials={sender?.avatarInitials ?? 'هم'}
-                    colorClass={sender?.avatarColor}
+                    styleIndex={sender?.avatarStyle}
+                    photoUrl={sender?.avatarPhotoUrl}
                     size="xs"
                   />
                 )}
@@ -199,8 +212,13 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                   }`}
                 >
                   {!isMe && activeThread?.type === 'group' && (
-                    <div className="mb-1 text-[10px] font-bold text-blue-900">
-                      {sender?.fullName}
+                    <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold text-blue-900">
+                      <span>{sender?.fullName}</span>
+                      {sender?.handle && (
+                        <span dir="ltr" className="font-mono font-normal text-slate-400">
+                          @{sender.handle}
+                        </span>
+                      )}
                     </div>
                   )}
                   <p>{msg.text}</p>

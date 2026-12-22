@@ -9,7 +9,7 @@ export const authService = {
     return readStorage<UserSession | null>(SESSION_KEY, null);
   },
 
-  loginAsDemoAdmin(): UserSession {
+  loginAsExecutive(): UserSession {
     const db = dataStore.getState();
     const admin = db.employees.find((e) => e.systemRole === 'admin') ?? db.employees[0];
     const session: UserSession = {
@@ -30,7 +30,7 @@ export const authService = {
       return {
         session: null,
         error:
-          'کاربری با این ایمیل سازمانی یافت نشد. برای ورود سریع از دکمه «ورود به دموی مدیریتی» استفاده کنید.',
+          'کاربری با این ایمیل سازمانی یافت نشد. ایمیل یا دکمه ورود سریع مدیریت را بررسی کنید.',
       };
     }
     const session: UserSession = {
@@ -43,7 +43,7 @@ export const authService = {
     return { session };
   },
 
-  switchRoleForDemo(session: UserSession, role: UserRole): UserSession {
+  switchRoleView(session: UserSession, role: UserRole): UserSession {
     const next: UserSession = { ...session, role };
     writeStorage(SESSION_KEY, next);
     return next;

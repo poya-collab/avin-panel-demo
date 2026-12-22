@@ -1,11 +1,27 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ChevronLeft, Edit3, Layers, Plus, Search, Trash2, UserPlus, Users } from 'lucide-react';
+import {
+  Building2,
+  ChevronLeft,
+  Edit3,
+  Layers,
+  Plus,
+  Search,
+  Trash2,
+  UserMinus,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import type { CompanyId, Department, Employee, PortalDatabase, UserRole } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
 import { AVATAR_PALETTE } from '../data/seed';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { orgService } from '../services/orgService';
-import { canAssignRole, canManageOrgStructure, ROLE_LABELS } from '../utils/permissions';
+import {
+  canAssignRole,
+  canCreateCompany,
+  canManageOrgStructure,
+  ROLE_LABELS,
+} from '../utils/permissions';
 import { toPersianDigits } from '../utils/persian';
 import {
   departmentSchema,
@@ -13,7 +29,7 @@ import {
   type DepartmentInput,
   type EmployeeInput,
 } from '../utils/schemas';
-import { Avatar } from '../components/ui/Avatar';
+import { Avatar, AVATAR_STYLE_COUNT } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
@@ -23,7 +39,9 @@ interface OrgChartPageProps {
   activeRole: UserRole;
   activeCompanyId: CompanyId | 'all';
   onCompanyChange: (companyId: CompanyId | 'all') => void;
+  onOpenCreateCompany: () => void;
   onOpenEmployeeProfile: (employeeId: string) => void;
+  onNotify: (msg: string) => void;
 }
 
 const DEPT_TONE_RING: Record<Department['colorTone'], string> = {
@@ -39,12 +57,15 @@ export function OrgChartPage({
   activeRole,
   activeCompanyId,
   onCompanyChange,
+  onOpenCreateCompany,
   onOpenEmployeeProfile,
+  onNotify,
 }: OrgChartPageProps) {
   const canManage = canManageOrgStructure(activeRole);
+  const canAddCompany = canCreateCompany(activeRole);
 
   const [selectedCompanyId, setSelectedCompanyId] = useState<CompanyId>(
-    activeCompanyId === 'all' ? 'avin-darou' : activeCompanyId,
+    activeCompanyId === 'all' ? (db.companies[0]?.id ?? 'avin-darou') : activeCompanyId,
   );
   const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,10 +95,16 @@ export function OrgChartPage({
   // Employee CRUD modal state
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
+  const [skillsDraft, setSkillsDraft] = useState('');
+  const [languagesDraft, setLanguagesDraft] = useState('فارسی، انگلیسی');
   const [empForm, setEmpForm] = useState<EmployeeInput>({
     fullName: '',
+    handle: '',
     email: '',
     phoneExt: '100',
+    directPhone: '',
+    linkedinUrl: '',
+    officeLocation: 'تهران، دفتر مرکزی',
     systemRole: 'employee',
     primaryTitle: '',
     bio: '',
@@ -85,6 +112,10 @@ export function OrgChartPage({
     joinDate: '2026-12-22',
     age: 30,
     avatarColor: AVATAR_PALETTE[0],
+    avatarStyle: 0,
+    managerId: null,
+    skills: [],
+    languages: ['فارسی'],
     memberships: [],
   });
   const [empError, setEmpError] = useState('');
@@ -99,7 +130,9 @@ export function OrgChartPage({
   const matchingEmployeesGlobal = useMemo(() => {
     if (!normalizedQuery) return [];
     return db.employees.filter((emp) =>
-      `${emp.fullName} ${emp.primaryTitle} ${emp.email}`.toLowerCase().includes(normalizedQuery),
+      `${emp.fullName} ${emp.handle} ${emp.primaryTitle} ${emp.email}`
+        .toLowerCase()
+        .includes(normalizedQuery),
     );
   }, [db.employees, normalizedQuery]);
 
@@ -190,13 +223,21 @@ export function OrgChartPage({
     }
   };
 
-  const openAddEmployee = () => {
-    const defaultDept = companyDepts[0]?.id ?? '';
+  const openAddEmployee = (preselectedDept?: Department) => {
+    const targetCompanyId = preselectedDept?.companyId ?? selectedCompanyId;
+    const targetDeptId =
+      preselectedDept?.id ?? db.departments.find((d) => d.companyId === targetCompanyId)?.id ?? '';
     setEditingEmpId(null);
+    setSkillsDraft('');
+    setLanguagesDraft('فارسی، انگلیسی');
     setEmpForm({
       fullName: '',
+      handle: '',
       email: '',
       phoneExt: '190',
+      directPhone: '',
+      linkedinUrl: '',
+      officeLocation: 'تهران، دفتر مرکزی',
       systemRole: 'employee',
       primaryTitle: '',
       bio: 'همکار متخصص در گروه دارویی اوین.',
@@ -204,12 +245,16 @@ export function OrgChartPage({
       joinDate: '2026-12-22',
       age: 30,
       avatarColor: AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)],
-      memberships: defaultDept
+      avatarStyle: Math.floor(Math.random() * AVATAR_STYLE_COUNT),
+      managerId: preselectedDept?.headEmployeeId ?? null,
+      skills: [],
+      languages: ['فارسی', 'انگلیسی'],
+      memberships: targetDeptId
         ? [
             {
-              companyId: selectedCompanyId,
-              departmentId: defaultDept,
-              roleTitle: 'کارشناس',
+              companyId: targetCompanyId,
+              departmentId: targetDeptId,
+              roleTitle: preselectedDept ? `کارشناس ${preselectedDept.name}` : 'کارشناس',
               isPrimary: true,
               activityNote: 'فعالیت تخصصی دپارتمان',
             },
@@ -222,10 +267,16 @@ export function OrgChartPage({
 
   const openEditEmployee = (emp: Employee) => {
     setEditingEmpId(emp.id);
+    setSkillsDraft(emp.skills.join('، '));
+    setLanguagesDraft(emp.languages.join('، '));
     setEmpForm({
       fullName: emp.fullName,
+      handle: emp.handle,
       email: emp.email,
       phoneExt: emp.phoneExt,
+      directPhone: emp.directPhone ?? '',
+      linkedinUrl: emp.linkedinUrl ?? '',
+      officeLocation: emp.officeLocation ?? '',
       systemRole: emp.systemRole,
       primaryTitle: emp.primaryTitle,
       bio: emp.bio,
@@ -233,6 +284,10 @@ export function OrgChartPage({
       joinDate: emp.joinDate,
       age: emp.age,
       avatarColor: emp.avatarColor,
+      avatarStyle: emp.avatarStyle ?? 0,
+      managerId: emp.managerId ?? null,
+      skills: emp.skills,
+      languages: emp.languages,
       memberships: emp.memberships.map((m) => ({ ...m })),
     });
     setEmpError('');
@@ -241,7 +296,18 @@ export function OrgChartPage({
 
   const handleEmpSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const parsed = employeeSchema.safeParse(empForm);
+    const payload: EmployeeInput = {
+      ...empForm,
+      skills: skillsDraft
+        .split(/[،,]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+      languages: languagesDraft
+        .split(/[،,]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    };
+    const parsed = employeeSchema.safeParse(payload);
     if (!parsed.success) {
       setEmpError(parsed.error.issues[0]?.message ?? 'اطلاعات همکار نامعتبر است');
       return;
@@ -249,13 +315,31 @@ export function OrgChartPage({
     try {
       if (editingEmpId) {
         orgService.updateEmployee(editingEmpId, parsed.data, activeRole);
+        onNotify('اطلاعات همکار به‌روزرسانی شد.');
       } else {
         orgService.addEmployee(parsed.data, activeRole);
+        onNotify('همکار جدید با موفقیت ثبت شد.');
       }
       setEmpError('');
       setEmpModalOpen(false);
     } catch (err) {
       setEmpError(err instanceof Error ? err.message : 'خطا در ذخیره‌سازی اطلاعات همکار');
+    }
+  };
+
+  const handleRemoveFromDept = (emp: Employee, dept: Department) => {
+    const confirmed = window.confirm(
+      `آیا از حذف «${emp.fullName}» از واحد «${dept.name}» مطمئن هستید؟`,
+    );
+    if (!confirmed) return;
+    try {
+      orgService.removeEmployeeFromDepartment(emp.id, dept.id);
+      setDeptActionError('');
+      onNotify(`${emp.fullName} از واحد ${dept.name} حذف شد.`);
+    } catch (err) {
+      setDeptActionError(
+        err instanceof Error ? err.message : 'امکان حذف عضو از این واحد وجود ندارد.',
+      );
     }
   };
 
@@ -285,7 +369,7 @@ export function OrgChartPage({
           <div className="flex flex-wrap gap-2">
             {db.companies.map((company) => {
               const active = company.id === selectedCompanyId;
-              const brand = getCompanyBrand(company.id);
+              const brand = getCompanyBrand(company.id, db.companies);
               const memberCount = db.employees.filter((e) =>
                 e.memberships.some((m) => m.companyId === company.id),
               ).length;
@@ -318,6 +402,16 @@ export function OrgChartPage({
                 </button>
               );
             })}
+            {canAddCompany && (
+              <button
+                type="button"
+                onClick={onOpenCreateCompany}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-dashed border-blue-300 bg-sky-50/70 px-3.5 py-2 text-xs font-bold text-blue-900 transition hover:bg-sky-100"
+              >
+                <Building2 className="h-4 w-4" />
+                <span>+ شرکت جدید</span>
+              </button>
+            )}
           </div>
 
           {canManage && (
@@ -332,7 +426,7 @@ export function OrgChartPage({
               </button>
               <button
                 type="button"
-                onClick={openAddEmployee}
+                onClick={() => openAddEmployee()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-900"
               >
                 <UserPlus className="h-4 w-4" />
@@ -390,7 +484,12 @@ export function OrgChartPage({
                   onClick={() => onOpenEmployeeProfile(emp.id)}
                   className="inline-flex items-center gap-2 rounded-xl border border-white bg-white px-3 py-1.5 text-xs shadow-xs transition hover:border-blue-200"
                 >
-                  <Avatar initials={emp.avatarInitials} colorClass={emp.avatarColor} size="xs" />
+                  <Avatar
+                    initials={emp.avatarInitials}
+                    styleIndex={emp.avatarStyle}
+                    photoUrl={emp.avatarPhotoUrl}
+                    size="xs"
+                  />
                   <span className="font-bold text-slate-900">{emp.fullName}</span>
                   <span className="text-[10px] text-slate-500">
                     ({toPersianDigits(emp.memberships.length)} شرکت)
@@ -507,7 +606,8 @@ export function OrgChartPage({
                     >
                       <Avatar
                         initials={head.avatarInitials}
-                        colorClass={head.avatarColor}
+                        styleIndex={head.avatarStyle}
+                        photoUrl={head.avatarPhotoUrl}
                         size="sm"
                       />
                       <div className="min-w-0">
@@ -533,12 +633,22 @@ export function OrgChartPage({
                 )}
 
                 <div className="mt-4 flex-1 border-t border-slate-100 pt-3">
-                  <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <Users className="h-3.5 w-3.5" />
                       {head ? 'سایر اعضای فعال' : 'اعضای فعال'} (
                       {toPersianDigits(otherMembers.length)})
                     </span>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => openAddEmployee(dept)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-blue-900 transition hover:bg-sky-100"
+                      >
+                        <UserPlus className="h-3 w-3" />
+                        افزودن همکار
+                      </button>
+                    )}
                   </div>
 
                   {otherMembers.length === 0 ? (
@@ -564,7 +674,8 @@ export function OrgChartPage({
                             >
                               <Avatar
                                 initials={emp.avatarInitials}
-                                colorClass={emp.avatarColor}
+                                styleIndex={emp.avatarStyle}
+                                photoUrl={emp.avatarPhotoUrl}
                                 size="xs"
                               />
                               <div className="min-w-0">
@@ -587,14 +698,25 @@ export function OrgChartPage({
                               </div>
                             </button>
                             {canManage && (
-                              <button
-                                type="button"
-                                onClick={() => openEditEmployee(emp)}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-900"
-                                aria-label="ویرایش عضو"
-                              >
-                                <Edit3 className="h-3 w-3" />
-                              </button>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditEmployee(emp)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-900"
+                                  aria-label="ویرایش عضو"
+                                >
+                                  <Edit3 className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveFromDept(emp, dept)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700"
+                                  title="حذف از این واحد"
+                                  aria-label="حذف از این واحد"
+                                >
+                                  <UserMinus className="h-3 w-3" />
+                                </button>
+                              </div>
                             )}
                           </div>
                         );
@@ -728,7 +850,7 @@ export function OrgChartPage({
         maxWidthClass="max-w-3xl"
       >
         <form onSubmit={handleEmpSubmit} className="space-y-4" noValidate>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 نام و نام خانوادگی
@@ -738,6 +860,19 @@ export function OrgChartPage({
                 value={empForm.fullName}
                 onChange={(e) => setEmpForm({ ...empForm, fullName: e.target.value })}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نام کاربری (@handle)
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={empForm.handle}
+                onChange={(e) => setEmpForm({ ...empForm, handle: e.target.value })}
+                placeholder="s.rahimi"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left font-mono text-xs outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
             <div>
@@ -763,6 +898,7 @@ export function OrgChartPage({
                 dir="ltr"
                 value={empForm.email}
                 onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
+                placeholder="name@avin-pharma.example"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
@@ -782,6 +918,77 @@ export function OrgChartPage({
                 value={empForm.age}
                 onChange={(e) => setEmpForm({ ...empForm, age: Number(e.target.value) })}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                تماس مستقیم (اختیاری)
+              </label>
+              <input
+                type="text"
+                dir="ltr"
+                value={empForm.directPhone ?? ''}
+                onChange={(e) => setEmpForm({ ...empForm, directPhone: e.target.value })}
+                placeholder="021-88001234"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                موقعیت دفتر / طبقه
+              </label>
+              <input
+                type="text"
+                value={empForm.officeLocation ?? ''}
+                onChange={(e) => setEmpForm({ ...empForm, officeLocation: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">مدیر مستقیم</label>
+              <select
+                value={empForm.managerId ?? ''}
+                onChange={(e) => setEmpForm({ ...empForm, managerId: e.target.value || null })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              >
+                <option value="">تعیین نشده</option>
+                {db.employees
+                  .filter((e) => e.id !== editingEmpId)
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.fullName}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                مهارت‌ها (با ویرگول جدا کنید)
+              </label>
+              <input
+                type="text"
+                value={skillsDraft}
+                onChange={(e) => setSkillsDraft(e.target.value)}
+                placeholder="GMP، تضمین کیفیت، اکسل پیشرفته"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                زبان‌ها (با ویرگول جدا کنید)
+              </label>
+              <input
+                type="text"
+                value={languagesDraft}
+                onChange={(e) => setLanguagesDraft(e.target.value)}
+                placeholder="فارسی، انگلیسی"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
               />
             </div>
           </div>
@@ -852,84 +1059,103 @@ export function OrgChartPage({
                     key={idx}
                     className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-12"
                   >
-                    <select
-                      value={m.companyId}
-                      onChange={(e) => {
-                        const nextCompany = e.target.value as CompanyId;
-                        const firstDept = db.departments.find((d) => d.companyId === nextCompany);
-                        setEmpForm((prev) => ({
-                          ...prev,
-                          memberships: prev.memberships.map((row, i) =>
-                            i === idx
-                              ? {
-                                  ...row,
-                                  companyId: nextCompany,
-                                  departmentId: firstDept?.id ?? '',
-                                }
-                              : row,
-                          ),
-                        }));
-                      }}
-                      className="h-9 rounded-lg border border-slate-200 px-2 text-xs sm:col-span-3"
-                    >
-                      {db.companies.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nameFa}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="sm:col-span-3">
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        شرکت *
+                      </label>
+                      <select
+                        value={m.companyId}
+                        onChange={(e) => {
+                          const nextCompany = e.target.value as CompanyId;
+                          const firstDept = db.departments.find((d) => d.companyId === nextCompany);
+                          setEmpForm((prev) => ({
+                            ...prev,
+                            memberships: prev.memberships.map((row, i) =>
+                              i === idx
+                                ? {
+                                    ...row,
+                                    companyId: nextCompany,
+                                    departmentId: firstDept?.id ?? '',
+                                  }
+                                : row,
+                            ),
+                          }));
+                        }}
+                        className="h-9 w-full rounded-lg border border-slate-200 px-2 text-xs"
+                      >
+                        {db.companies.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nameFa}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                    <select
-                      value={m.departmentId}
-                      onChange={(e) =>
-                        setEmpForm((prev) => ({
-                          ...prev,
-                          memberships: prev.memberships.map((row, i) =>
-                            i === idx ? { ...row, departmentId: e.target.value } : row,
-                          ),
-                        }))
-                      }
-                      className="h-9 rounded-lg border border-slate-200 px-2 text-xs sm:col-span-4"
-                    >
-                      {deptsForCompany.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="sm:col-span-4">
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        دپارتمان / واحد سازمانی *
+                      </label>
+                      <select
+                        required
+                        value={m.departmentId}
+                        onChange={(e) =>
+                          setEmpForm((prev) => ({
+                            ...prev,
+                            memberships: prev.memberships.map((row, i) =>
+                              i === idx ? { ...row, departmentId: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                        className="h-9 w-full rounded-lg border border-slate-200 px-2 text-xs"
+                      >
+                        <option value="">انتخاب دپارتمان...</option>
+                        {deptsForCompany.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                    <input
-                      type="text"
-                      value={m.roleTitle}
-                      onChange={(e) =>
-                        setEmpForm((prev) => ({
-                          ...prev,
-                          memberships: prev.memberships.map((row, i) =>
-                            i === idx ? { ...row, roleTitle: e.target.value } : row,
-                          ),
-                        }))
-                      }
-                      placeholder="سمت در این شرکت"
-                      className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-4"
-                    />
+                    <div className="sm:col-span-4">
+                      <label className="mb-1 block text-[10px] font-semibold text-slate-500">
+                        سمت در این واحد *
+                      </label>
+                      <input
+                        type="text"
+                        value={m.roleTitle}
+                        onChange={(e) =>
+                          setEmpForm((prev) => ({
+                            ...prev,
+                            memberships: prev.memberships.map((row, i) =>
+                              i === idx ? { ...row, roleTitle: e.target.value } : row,
+                            ),
+                          }))
+                        }
+                        placeholder="سمت در این شرکت"
+                        className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                    </div>
 
-                    <button
-                      type="button"
-                      disabled={empForm.memberships.length <= 1}
-                      onClick={() =>
-                        setEmpForm((prev) => {
-                          const next = prev.memberships.filter((_, i) => i !== idx);
-                          if (next.length > 0 && !next.some((r) => r.isPrimary)) {
-                            next[0] = { ...next[0], isPrimary: true };
-                          }
-                          return { ...prev, memberships: next };
-                        })
-                      }
-                      className="inline-flex h-9 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-30 sm:col-span-1"
-                      aria-label="حذف عضویت"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-end justify-end sm:col-span-1">
+                      <button
+                        type="button"
+                        disabled={empForm.memberships.length <= 1}
+                        onClick={() =>
+                          setEmpForm((prev) => {
+                            const next = prev.memberships.filter((_, i) => i !== idx);
+                            if (next.length > 0 && !next.some((r) => r.isPrimary)) {
+                              next[0] = { ...next[0], isPrimary: true };
+                            }
+                            return { ...prev, memberships: next };
+                          })
+                        }
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-30"
+                        aria-label="حذف عضویت"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
 
                     <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 sm:col-span-12">
                       <input

@@ -1,6 +1,6 @@
-import type { CompanyId } from '../types';
+import type { BrandIconKey, Company, CompanyId } from '../types';
 
-export type BrandIconKey = 'flask' | 'pill' | 'globe' | 'building';
+export type { BrandIconKey };
 
 export interface BrandAssetConfig {
   id: 'group' | CompanyId;
@@ -8,14 +8,9 @@ export interface BrandAssetConfig {
   nameEn: string;
   shortName: string;
   iconKey: BrandIconKey;
-  /**
-   * Relative path inside `public/` (must start with `./logos/` for GitHub Pages `base: './'`).
-   * Set to `null` to render the clean minimalist SVG monogram fallback.
-   * To replace or add a logo later: drop the image into `public/logos/` and update this single line.
-   */
+  /** Relative path inside `public/` (must start with `./logos/`). Set `null` for SVG monogram fallback. */
   logoPath: string | null;
   logoAlt: string;
-  /** Minimalist fallback monogram shown when `logoPath` is null or unavailable */
   monogram: string;
   primaryColor: string;
   accentColor: string;
@@ -42,7 +37,7 @@ export const GROUP_BRAND: BrandAssetConfig = {
   badgeSoftClass: 'bg-slate-100 text-slate-800 border-slate-200',
 };
 
-export const SUBSIDIARY_BRANDS: Record<CompanyId, BrandAssetConfig> = {
+export const SUBSIDIARY_BRANDS: Record<string, BrandAssetConfig> = {
   'avin-darou': {
     id: 'avin-darou',
     nameFa: 'اوین دارو',
@@ -65,7 +60,7 @@ export const SUBSIDIARY_BRANDS: Record<CompanyId, BrandAssetConfig> = {
     nameEn: 'Darou Darman Pars',
     shortName: 'دارو درمان پارس',
     iconKey: 'pill',
-    logoPath: null, // Drop PNG/WebP in public/logos/ and set e.g. './logos/darou-darman-pars.png'
+    logoPath: null,
     logoAlt: 'لوگوی شرکت دارو درمان پارس',
     monogram: 'DDP',
     primaryColor: '#0369A1',
@@ -81,7 +76,7 @@ export const SUBSIDIARY_BRANDS: Record<CompanyId, BrandAssetConfig> = {
     nameEn: 'Donya Darou Sepehr',
     shortName: 'دنیادارو سپهر',
     iconKey: 'globe',
-    logoPath: null, // Drop PNG/WebP in public/logos/ and set e.g. './logos/donya-darou-sepehr.png'
+    logoPath: null,
     logoAlt: 'لوگوی شرکت دنیادارو سپهر',
     monogram: 'DDS',
     primaryColor: '#065F46',
@@ -93,6 +88,44 @@ export const SUBSIDIARY_BRANDS: Record<CompanyId, BrandAssetConfig> = {
   },
 };
 
-export function getCompanyBrand(companyId: CompanyId): BrandAssetConfig {
-  return SUBSIDIARY_BRANDS[companyId];
+export function getCompanyBrand(companyId: CompanyId, companies?: Company[]): BrandAssetConfig {
+  const staticBrand = SUBSIDIARY_BRANDS[companyId];
+  if (staticBrand) return staticBrand;
+
+  const dynamic = companies?.find((c) => c.id === companyId);
+  if (dynamic) {
+    return {
+      id: dynamic.id,
+      nameFa: dynamic.nameFa,
+      nameEn: dynamic.nameEn,
+      shortName: dynamic.shortName,
+      iconKey: dynamic.iconKey,
+      logoPath: dynamic.logoPath ?? null,
+      logoAlt: `لوگوی ${dynamic.nameFa}`,
+      monogram: dynamic.monogram || dynamic.code.slice(0, 3).toUpperCase(),
+      primaryColor: dynamic.primaryColor,
+      accentColor: dynamic.accentColor,
+      surfaceBgClass: dynamic.badgeBgClass || 'bg-slate-50',
+      textAccentClass: dynamic.badgeTextClass || 'text-slate-900',
+      borderAccentClass: 'border-slate-200',
+      badgeSoftClass: `${dynamic.badgeBgClass || 'bg-slate-50'} ${dynamic.badgeTextClass || 'text-slate-800'} border-slate-200`,
+    };
+  }
+
+  return {
+    id: companyId,
+    nameFa: companyId,
+    nameEn: companyId,
+    shortName: companyId,
+    iconKey: 'building',
+    logoPath: null,
+    logoAlt: companyId,
+    monogram: companyId.slice(0, 3).toUpperCase(),
+    primaryColor: '#334155',
+    accentColor: '#0284C7',
+    surfaceBgClass: 'bg-slate-50',
+    textAccentClass: 'text-slate-900',
+    borderAccentClass: 'border-slate-200',
+    badgeSoftClass: 'bg-slate-100 text-slate-800 border-slate-200',
+  };
 }

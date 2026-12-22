@@ -4,10 +4,15 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  ExternalLink,
   Heart,
+  Languages,
   Mail,
+  MapPin,
   MessageSquare,
+  Phone,
   Send,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import type { Company, Department, Employee } from '../../types';
@@ -26,6 +31,7 @@ interface EmployeeProfileModalProps {
   onClose: () => void;
   onStartDirectChat: (employeeId: string) => void;
   onStartGroupChat: (employeeId: string) => void;
+  onOpenEmployee?: (employeeId: string) => void;
 }
 
 export function EmployeeProfileModal({
@@ -37,6 +43,7 @@ export function EmployeeProfileModal({
   onClose,
   onStartDirectChat,
   onStartGroupChat,
+  onOpenEmployee,
 }: EmployeeProfileModalProps) {
   const [newPost, setNewPost] = useState('');
   const [feedError, setFeedError] = useState('');
@@ -67,12 +74,16 @@ export function EmployeeProfileModal({
     }
   };
 
+  const manager = employee.managerId
+    ? employees.find((e) => e.id === employee.managerId)
+    : undefined;
+
   return (
     <Modal
       isOpen={Boolean(employee)}
       onClose={onClose}
       title="پروفایل عمومی همکار"
-      subtitle="نمای لینکدین‌مانند شامل شرح شغل رسمی، سوابق بین‌شرکتی و ارتباط مستقیم"
+      subtitle="اطلاعات رسمی، سوابق سازمانی و راه‌های ارتباطی"
       maxWidthClass="max-w-3xl"
     >
       {/* Hero Banner */}
@@ -83,13 +94,17 @@ export function EmployeeProfileModal({
             <div className="flex items-end gap-4">
               <Avatar
                 initials={employee.avatarInitials}
-                colorClass={employee.avatarColor}
+                styleIndex={employee.avatarStyle}
+                photoUrl={employee.avatarPhotoUrl}
                 size="xl"
                 className="ring-4 ring-white"
               />
               <div className="pb-1">
-                <h4 className="text-lg font-extrabold text-slate-900">{employee.fullName}</h4>
+                <h4 className="text-lg font-bold text-slate-900">{employee.fullName}</h4>
                 <p className="text-xs font-medium text-slate-600">{employee.primaryTitle}</p>
+                <span dir="ltr" className="font-mono text-[11px] font-semibold text-blue-900">
+                  @{employee.handle}
+                </span>
               </div>
             </div>
 
@@ -99,8 +114,19 @@ export function EmployeeProfileModal({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 <Mail className="h-3.5 w-3.5 text-blue-900" />
-                <span>ایمیل Outlook</span>
+                <span>ایمیل سازمانی</span>
               </a>
+              {employee.linkedinUrl && (
+                <a
+                  href={employee.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-sky-800 transition hover:bg-sky-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>LinkedIn</span>
+                </a>
+              )}
               {!isOwnProfile && (
                 <button
                   type="button"
@@ -124,30 +150,98 @@ export function EmployeeProfileModal({
 
           <p className="mt-4 text-xs leading-6 text-slate-600">{employee.bio}</p>
 
-          <div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-500">
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600">
             <span className="inline-flex items-center gap-1">
+              <Phone className="h-3.5 w-3.5 text-slate-400" />
+              داخلی {toPersianDigits(employee.phoneExt)}
+              {employee.directPhone ? ` • ${employee.directPhone}` : ''}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 text-slate-400" />
+              {employee.officeLocation}
+            </span>
+            <span className="inline-flex items-center gap-1 tabular-nums">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
-              تاریخ پیوستن:{' '}
-              <span className="font-semibold text-slate-700 tabular-nums">
-                {toPersianDigits(employee.joinDate)}
-              </span>
+              شروع: {toPersianDigits(employee.joinDate)}
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 tabular-nums">
               <Briefcase className="h-3.5 w-3.5 text-slate-400" />
-              سابقه در گروه:{' '}
-              <span className="font-semibold text-slate-700 tabular-nums">
-                {toPersianDigits(employee.daysAtCompany)} روز
-              </span>
+              سابقه: {toPersianDigits(employee.daysAtCompany)} روز
             </span>
-            <span className="inline-flex items-center gap-1">
-              داخلی تلفن:{' '}
-              <span className="font-semibold text-slate-700 tabular-nums">
-                {toPersianDigits(employee.phoneExt)}
-              </span>
-            </span>
+          </div>
+
+          {/* Skills, Languages & Direct Manager */}
+          <div className="mt-4 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3">
+            <div>
+              <div className="mb-1.5 text-[10px] font-bold text-slate-400">مهارت‌ها و تخصص‌ها</div>
+              <div className="flex flex-wrap gap-1">
+                {employee.skills.map((skill) => (
+                  <Badge key={skill} tone="ice">
+                    {skill}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                <Languages className="h-3 w-3" />
+                زبان‌ها
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {employee.languages.map((lang) => (
+                  <Badge key={lang} tone="slate">
+                    {lang}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold text-slate-400">
+                <UserCheck className="h-3 w-3" />
+                مدیر مستقیم
+              </div>
+              {manager ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenEmployee?.(manager.id)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-800 transition hover:border-blue-200 hover:bg-sky-50"
+                >
+                  <Avatar
+                    initials={manager.avatarInitials}
+                    styleIndex={manager.avatarStyle}
+                    photoUrl={manager.avatarPhotoUrl}
+                    size="xs"
+                  />
+                  <span>{manager.fullName}</span>
+                </button>
+              ) : (
+                <span className="text-xs text-slate-500">هیئت‌مدیره گروه</span>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Role History */}
+      {employee.roleHistory.length > 0 && (
+        <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+          <h5 className="mb-2 text-xs font-bold text-slate-900">تاریخچه سمت‌ها و پروژه‌ها</h5>
+          <div className="space-y-1.5">
+            {employee.roleHistory.map((hist, i) => (
+              <div
+                key={`${hist.roleTitle}-${i}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs"
+              >
+                <span className="font-bold text-slate-800">
+                  {hist.roleTitle} —{' '}
+                  <span className="font-medium text-slate-600">{hist.companyName}</span>
+                </span>
+                <span className="text-[11px] text-slate-500 tabular-nums">{hist.period}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Multi-Company Memberships */}
       <div className="mt-5">

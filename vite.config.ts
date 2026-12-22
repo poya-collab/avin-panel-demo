@@ -14,6 +14,7 @@ export default defineConfig({
         manualChunks: {
           react: ['react', 'react-dom'],
           vendor: ['lucide-react', 'zod'],
+          xlsx: ['xlsx'],
         },
       },
     },

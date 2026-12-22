@@ -1,0 +1,903 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import {
+  Building2,
+  ChevronLeft,
+  Edit3,
+  Layers,
+  Plus,
+  Search,
+  Trash2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import type { CompanyId, Department, Employee, PortalDatabase, UserRole } from '../types';
+import { AVATAR_PALETTE } from '../data/seed';
+import { orgService } from '../services/orgService';
+import { canManageOrgStructure, ROLE_LABELS } from '../utils/permissions';
+import { toPersianDigits } from '../utils/persian';
+import {
+  departmentSchema,
+  employeeSchema,
+  type DepartmentInput,
+  type EmployeeInput,
+} from '../utils/schemas';
+import { Avatar } from '../components/ui/Avatar';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
+
+interface OrgChartPageProps {
+  db: PortalDatabase;
+  activeRole: UserRole;
+  onOpenEmployeeProfile: (employeeId: string) => void;
+}
+
+const DEPT_TONE_RING: Record<Department['colorTone'], string> = {
+  navy: 'border-r-slate-900',
+  blue: 'border-r-blue-800',
+  sage: 'border-r-emerald-600',
+  amber: 'border-r-amber-500',
+  slate: 'border-r-slate-500',
+};
+
+export function OrgChartPage({ db, activeRole, onOpenEmployeeProfile }: OrgChartPageProps) {
+  const canManage = canManageOrgStructure(activeRole);
+
+  const [selectedCompanyId, setSelectedCompanyId] = useState<CompanyId>('avin-darou');
+  const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Department CRUD modal state
+  const [deptModalOpen, setDeptModalOpen] = useState(false);
+  const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
+  const [deptForm, setDeptForm] = useState<DepartmentInput>({
+    companyId: 'avin-darou',
+    name: '',
+    code: '',
+    description: '',
+    parentDepartmentId: null,
+    headEmployeeId: null,
+    colorTone: 'blue',
+  });
+  const [deptError, setDeptError] = useState('');
+
+  // Employee CRUD modal state
+  const [empModalOpen, setEmpModalOpen] = useState(false);
+  const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
+  const [empForm, setEmpForm] = useState<EmployeeInput>({
+    fullName: '',
+    email: '',
+    phoneExt: '100',
+    systemRole: 'employee',
+    primaryTitle: '',
+    bio: '',
+    officialJobDescription: '',
+    joinDate: '2026-12-22',
+    age: 30,
+    avatarColor: AVATAR_PALETTE[0],
+    memberships: [],
+  });
+  const [empError, setEmpError] = useState('');
+
+  const companyDepts = useMemo(
+    () => db.departments.filter((d) => d.companyId === selectedCompanyId),
+    [db.departments, selectedCompanyId],
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchingEmployeesGlobal = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return db.employees.filter((emp) =>
+      `${emp.fullName} ${emp.primaryTitle} ${emp.email}`.toLowerCase().includes(normalizedQuery),
+    );
+  }, [db.employees, normalizedQuery]);
+
+  const visibleDepartments = useMemo(() => {
+    let list = companyDepts;
+    if (focusedDeptId) {
+      list = list.filter((d) => d.id === focusedDeptId || d.parentDepartmentId === focusedDeptId);
+    }
+    if (normalizedQuery) {
+      list = list.filter((d) => {
+        const deptMatches = `${d.name} ${d.code} ${d.description}`
+          .toLowerCase()
+          .includes(normalizedQuery);
+        const hasMatchingMember = db.employees.some(
+          (emp) =>
+            emp.memberships.some((m) => m.departmentId === d.id) &&
+            `${emp.fullName} ${emp.primaryTitle}`.toLowerCase().includes(normalizedQuery),
+        );
+        return deptMatches || hasMatchingMember;
+      });
+    }
+    return list;
+  }, [companyDepts, focusedDeptId, normalizedQuery, db.employees]);
+
+  const focusedDept = companyDepts.find((d) => d.id === focusedDeptId) ?? null;
+
+  const openAddDept = () => {
+    setEditingDeptId(null);
+    setDeptForm({
+      companyId: selectedCompanyId,
+      name: '',
+      code: '',
+      description: '',
+      parentDepartmentId: companyDepts[0]?.id ?? null,
+      headEmployeeId: db.employees[0]?.id ?? null,
+      colorTone: 'blue',
+    });
+    setDeptError('');
+    setDeptModalOpen(true);
+  };
+
+  const openEditDept = (dept: Department) => {
+    setEditingDeptId(dept.id);
+    setDeptForm({
+      companyId: dept.companyId,
+      name: dept.name,
+      code: dept.code,
+      description: dept.description,
+      parentDepartmentId: dept.parentDepartmentId,
+      headEmployeeId: dept.headEmployeeId,
+      colorTone: dept.colorTone,
+    });
+    setDeptError('');
+    setDeptModalOpen(true);
+  };
+
+  const handleDeptSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = departmentSchema.safeParse(deptForm);
+    if (!parsed.success) {
+      setDeptError(parsed.error.issues[0]?.message ?? 'اطلاعات دپارتمان نامعتبر است');
+      return;
+    }
+    if (editingDeptId) {
+      orgService.updateDepartment(editingDeptId, parsed.data);
+    } else {
+      orgService.addDepartment(parsed.data);
+    }
+    setDeptModalOpen(false);
+  };
+
+  const openAddEmployee = () => {
+    const defaultDept = companyDepts[0]?.id ?? '';
+    setEditingEmpId(null);
+    setEmpForm({
+      fullName: '',
+      email: '',
+      phoneExt: '190',
+      systemRole: 'employee',
+      primaryTitle: '',
+      bio: 'همکار متخصص در گروه دارویی اوین.',
+      officialJobDescription: '',
+      joinDate: '2026-12-22',
+      age: 30,
+      avatarColor: AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)],
+      memberships: defaultDept
+        ? [
+            {
+              companyId: selectedCompanyId,
+              departmentId: defaultDept,
+              roleTitle: 'کارشناس',
+              isPrimary: true,
+              activityNote: 'فعالیت تخصصی دپارتمان',
+            },
+          ]
+        : [],
+    });
+    setEmpError('');
+    setEmpModalOpen(true);
+  };
+
+  const openEditEmployee = (emp: Employee) => {
+    setEditingEmpId(emp.id);
+    setEmpForm({
+      fullName: emp.fullName,
+      email: emp.email,
+      phoneExt: emp.phoneExt,
+      systemRole: emp.systemRole,
+      primaryTitle: emp.primaryTitle,
+      bio: emp.bio,
+      officialJobDescription: emp.officialJobDescription,
+      joinDate: emp.joinDate,
+      age: emp.age,
+      avatarColor: emp.avatarColor,
+      memberships: emp.memberships.map((m) => ({ ...m })),
+    });
+    setEmpError('');
+    setEmpModalOpen(true);
+  };
+
+  const handleEmpSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = employeeSchema.safeParse(empForm);
+    if (!parsed.success) {
+      setEmpError(parsed.error.issues[0]?.message ?? 'اطلاعات همکار نامعتبر است');
+      return;
+    }
+    if (editingEmpId) {
+      orgService.updateEmployee(editingEmpId, parsed.data);
+    } else {
+      orgService.addEmployee(parsed.data);
+    }
+    setEmpModalOpen(false);
+  };
+
+  const addMembershipRow = () => {
+    const firstDept =
+      db.departments.find((d) => d.companyId === 'darou-darman-pars') ?? db.departments[0];
+    setEmpForm((prev) => ({
+      ...prev,
+      memberships: [
+        ...prev.memberships,
+        {
+          companyId: firstDept.companyId,
+          departmentId: firstDept.id,
+          roleTitle: 'همکار مشترک',
+          isPrimary: prev.memberships.length === 0,
+          activityNote: 'فعالیت همزمان در شرکت دوم',
+        },
+      ],
+    }));
+  };
+
+  return (
+    <div className="space-y-5 animate-fade-up">
+      {/* Subsidiary Switcher & Search */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap gap-2">
+            {db.companies.map((company) => {
+              const active = company.id === selectedCompanyId;
+              const memberCount = db.employees.filter((e) =>
+                e.memberships.some((m) => m.companyId === company.id),
+              ).length;
+              return (
+                <button
+                  key={company.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCompanyId(company.id);
+                    setFocusedDeptId(null);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-200 hover:bg-sky-50'
+                  }`}
+                >
+                  <Building2 className="h-4 w-4" />
+                  <span>{company.nameFa}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                    }`}
+                  >
+                    {toPersianDigits(memberCount)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {canManage && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openAddDept}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
+              >
+                <Plus className="h-4 w-4 text-blue-900" />
+                <span>افزودن دپارتمان</span>
+              </button>
+              <button
+                type="button"
+                onClick={openAddEmployee}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>افزودن عضو</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative w-full max-w-md">
+            <Search className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجوی سریع نام فرد، سمت یا دپارتمان (ذره بین)..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3.5 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          {/* Drill-down breadcrumb */}
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setFocusedDeptId(null)}
+              className={`font-semibold transition ${
+                focusedDept ? 'text-blue-900 hover:underline' : 'text-slate-900'
+              }`}
+            >
+              همه دپارتمان‌های {db.companies.find((c) => c.id === selectedCompanyId)?.nameFa}
+            </button>
+            {focusedDept && (
+              <>
+                <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
+                <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-bold text-blue-900">
+                  {focusedDept.name}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Instant global employee matches */}
+        {normalizedQuery && matchingEmployeesGlobal.length > 0 && (
+          <div className="mt-4 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-3.5">
+            <p className="mb-2 text-[11px] font-bold text-blue-900">
+              نتایج سریع افراد در کل گروه ({toPersianDigits(matchingEmployeesGlobal.length)})
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {matchingEmployeesGlobal.map((emp) => (
+                <button
+                  key={emp.id}
+                  type="button"
+                  onClick={() => onOpenEmployeeProfile(emp.id)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white bg-white px-3 py-1.5 text-xs shadow-xs transition hover:border-blue-200"
+                >
+                  <Avatar initials={emp.avatarInitials} colorClass={emp.avatarColor} size="xs" />
+                  <span className="font-bold text-slate-900">{emp.fullName}</span>
+                  <span className="text-[10px] text-slate-500">
+                    ({toPersianDigits(emp.memberships.length)} شرکت)
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Info Banner about single-record architecture */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/70 bg-emerald-50/60 px-4 py-2.5 text-xs text-emerald-900">
+        <span className="flex items-center gap-2">
+          <Layers className="h-4 w-4 text-emerald-700" />
+          <span>
+            ساختار <strong>تک‌رکورد چندشرکتی:</strong> همکاران فعال در چند شرکت تابعه تنها یک‌بار
+            ثبت شده‌اند و بر اساس <strong>فعالیت واقعی</strong> تگ می‌خورند.
+          </span>
+        </span>
+        <span className="text-[11px] text-emerald-700">
+          برای تمرکز (Drill-down) روی نام هر دپارتمان کلیک کنید.
+        </span>
+      </div>
+
+      {/* Department Grid / Tree */}
+      {visibleDepartments.length === 0 ? (
+        <EmptyState
+          title="دپارتمانی یافت نشد"
+          description="عبارت جستجو را تغییر دهید یا از دکمه افزودن دپارتمان استفاده کنید."
+        />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {visibleDepartments.map((dept) => {
+            const members = db.employees.filter((e) =>
+              e.memberships.some((m) => m.departmentId === dept.id),
+            );
+            const head = db.employees.find((e) => e.id === dept.headEmployeeId);
+            const childCount = companyDepts.filter((d) => d.parentDepartmentId === dept.id).length;
+
+            return (
+              <div
+                key={dept.id}
+                className={`flex flex-col rounded-3xl border border-slate-200 border-r-4 bg-white p-5 shadow-xs transition hover:shadow-md ${DEPT_TONE_RING[dept.colorTone]}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFocusedDeptId(focusedDeptId === dept.id ? null : dept.id)}
+                    className="min-w-0 text-right"
+                  >
+                    <div className="flex items-center gap-2">
+                      <h3 className="truncate text-sm font-extrabold text-slate-900 hover:text-blue-900">
+                        {dept.name}
+                      </h3>
+                    </div>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                        {dept.code}
+                      </span>
+                      {childCount > 0 && (
+                        <Badge tone="ice" className="tabular-nums">
+                          {toPersianDigits(childCount)} زیرمجموعه
+                        </Badge>
+                      )}
+                    </div>
+                  </button>
+
+                  {canManage && (
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditDept(dept)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                        aria-label="ویرایش دپارتمان"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => orgService.deleteDepartment(dept.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
+                        aria-label="حذف دپارتمان"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-2.5 text-xs leading-5 text-slate-600">{dept.description}</p>
+
+                {head && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenEmployeeProfile(head.id)}
+                    className="mt-3 flex items-center gap-2.5 rounded-2xl bg-slate-50 p-2.5 text-right transition hover:bg-sky-50"
+                  >
+                    <Avatar
+                      initials={head.avatarInitials}
+                      colorClass={head.avatarColor}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-semibold text-slate-400">مسئول دپارتمان</div>
+                      <div className="truncate text-xs font-bold text-slate-900">
+                        {head.fullName}
+                      </div>
+                    </div>
+                  </button>
+                )}
+
+                <div className="mt-4 flex-1 border-t border-slate-100 pt-3">
+                  <div className="mb-2 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1 font-semibold">
+                      <Users className="h-3.5 w-3.5" />
+                      اعضای فعال ({toPersianDigits(members.length)})
+                    </span>
+                  </div>
+
+                  {members.length === 0 ? (
+                    <p className="text-[11px] text-slate-400">
+                      عضوی به این دپارتمان اختصاص نیافته است.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {members.map((emp) => {
+                        const membership = emp.memberships.find((m) => m.departmentId === dept.id);
+                        const isMultiCompany = emp.memberships.length > 1;
+                        return (
+                          <div
+                            key={emp.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-2.5 py-2 transition hover:border-sky-200 hover:bg-sky-50/40"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onOpenEmployeeProfile(emp.id)}
+                              className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
+                            >
+                              <Avatar
+                                initials={emp.avatarInitials}
+                                colorClass={emp.avatarColor}
+                                size="xs"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="truncate text-xs font-bold text-slate-900">
+                                    {emp.fullName}
+                                  </span>
+                                  {isMultiCompany && (
+                                    <span
+                                      title="فعال در بیش از یک شرکت تابعه"
+                                      className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800"
+                                    >
+                                      {toPersianDigits(emp.memberships.length)} شرکت
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate text-[10px] text-slate-500">
+                                  {membership?.roleTitle ?? emp.primaryTitle}
+                                </div>
+                              </div>
+                            </button>
+                            {canManage && (
+                              <button
+                                type="button"
+                                onClick={() => openEditEmployee(emp)}
+                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-900"
+                                aria-label="ویرایش عضو"
+                              >
+                                <Edit3 className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Department Modal */}
+      <Modal
+        isOpen={deptModalOpen}
+        onClose={() => setDeptModalOpen(false)}
+        title={editingDeptId ? 'ویرایش دپارتمان' : 'افزودن دپارتمان جدید'}
+        subtitle="مدیریت ساختار استاندارد صنعت دارو"
+      >
+        <form onSubmit={handleDeptSubmit} className="space-y-4" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نام دپارتمان
+              </label>
+              <input
+                type="text"
+                value={deptForm.name}
+                onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
+                placeholder="مثلاً تضمین کیفیت (QA)"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">کد واحد</label>
+              <input
+                type="text"
+                dir="ltr"
+                value={deptForm.code}
+                onChange={(e) => setDeptForm({ ...deptForm, code: e.target.value })}
+                placeholder="AD-QA"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                مسئول دپارتمان
+              </label>
+              <select
+                value={deptForm.headEmployeeId ?? ''}
+                onChange={(e) =>
+                  setDeptForm({ ...deptForm, headEmployeeId: e.target.value || null })
+                }
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              >
+                <option value="">انتخاب نشده</option>
+                {db.employees.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                واحد بالادست
+              </label>
+              <select
+                value={deptForm.parentDepartmentId ?? ''}
+                onChange={(e) =>
+                  setDeptForm({ ...deptForm, parentDepartmentId: e.target.value || null })
+                }
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              >
+                <option value="">سطح اول (بدون والد)</option>
+                {companyDepts
+                  .filter((d) => d.id !== editingDeptId)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">
+              شرح ماموریت واحد
+            </label>
+            <textarea
+              rows={3}
+              value={deptForm.description}
+              onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          {deptError && (
+            <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-800">{deptError}</p>
+          )}
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={() => setDeptModalOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              انصراف
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+            >
+              ذخیره دپارتمان
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Employee Modal (with Multi-Company Memberships) */}
+      <Modal
+        isOpen={empModalOpen}
+        onClose={() => setEmpModalOpen(false)}
+        title={editingEmpId ? 'ویرایش پروفایل و عضویت‌های شرکتی' : 'افزودن همکار جدید'}
+        subtitle="یک رکورد واحد که می‌تواند همزمان در چند شرکت تابعه فعال باشد"
+        maxWidthClass="max-w-3xl"
+      >
+        <form onSubmit={handleEmpSubmit} className="space-y-4" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نام و نام خانوادگی
+              </label>
+              <input
+                type="text"
+                value={empForm.fullName}
+                onChange={(e) => setEmpForm({ ...empForm, fullName: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                عنوان شغلی اصلی
+              </label>
+              <input
+                type="text"
+                value={empForm.primaryTitle}
+                onChange={(e) => setEmpForm({ ...empForm, primaryTitle: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                ایمیل سازمانی
+              </label>
+              <input
+                type="email"
+                dir="ltr"
+                value={empForm.email}
+                onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">داخلی</label>
+              <input
+                type="text"
+                value={empForm.phoneExt}
+                onChange={(e) => setEmpForm({ ...empForm, phoneExt: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">سن</label>
+              <input
+                type="number"
+                value={empForm.age}
+                onChange={(e) => setEmpForm({ ...empForm, age: Number(e.target.value) })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                نقش کاربری (RBAC)
+              </label>
+              <select
+                value={empForm.systemRole}
+                onChange={(e) => setEmpForm({ ...empForm, systemRole: e.target.value as UserRole })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              >
+                {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_LABELS[role]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                تاریخ شروع همکاری
+              </label>
+              <input
+                type="date"
+                value={empForm.joinDate}
+                onChange={(e) => setEmpForm({ ...empForm, joinDate: e.target.value })}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-700">شرح شغل رسمی</label>
+            <textarea
+              rows={2}
+              value={empForm.officialJobDescription}
+              onChange={(e) => setEmpForm({ ...empForm, officialJobDescription: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          {/* Multi-company tags */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">
+                عضویت‌ها در شرکت‌های تابعه (بر اساس فعالیت واقعی)
+              </span>
+              <button
+                type="button"
+                onClick={addMembershipRow}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-blue-900 ring-1 ring-slate-200 hover:bg-sky-50"
+              >
+                <Plus className="h-3 w-3" />
+                افزودن فعالیت در شرکت دیگر
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {empForm.memberships.map((m, idx) => {
+                const deptsForCompany = db.departments.filter((d) => d.companyId === m.companyId);
+                return (
+                  <div
+                    key={idx}
+                    className="grid gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-12"
+                  >
+                    <select
+                      value={m.companyId}
+                      onChange={(e) => {
+                        const nextCompany = e.target.value as CompanyId;
+                        const firstDept = db.departments.find((d) => d.companyId === nextCompany);
+                        setEmpForm((prev) => ({
+                          ...prev,
+                          memberships: prev.memberships.map((row, i) =>
+                            i === idx
+                              ? {
+                                  ...row,
+                                  companyId: nextCompany,
+                                  departmentId: firstDept?.id ?? '',
+                                }
+                              : row,
+                          ),
+                        }));
+                      }}
+                      className="h-9 rounded-lg border border-slate-200 px-2 text-xs sm:col-span-3"
+                    >
+                      {db.companies.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nameFa}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={m.departmentId}
+                      onChange={(e) =>
+                        setEmpForm((prev) => ({
+                          ...prev,
+                          memberships: prev.memberships.map((row, i) =>
+                            i === idx ? { ...row, departmentId: e.target.value } : row,
+                          ),
+                        }))
+                      }
+                      className="h-9 rounded-lg border border-slate-200 px-2 text-xs sm:col-span-4"
+                    >
+                      {deptsForCompany.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="text"
+                      value={m.roleTitle}
+                      onChange={(e) =>
+                        setEmpForm((prev) => ({
+                          ...prev,
+                          memberships: prev.memberships.map((row, i) =>
+                            i === idx ? { ...row, roleTitle: e.target.value } : row,
+                          ),
+                        }))
+                      }
+                      placeholder="سمت در این شرکت"
+                      className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-4"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={empForm.memberships.length <= 1}
+                      onClick={() =>
+                        setEmpForm((prev) => ({
+                          ...prev,
+                          memberships: prev.memberships.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="inline-flex h-9 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-30 sm:col-span-1"
+                      aria-label="حذف عضویت"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {empError && (
+            <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs text-orange-800">{empError}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+            {editingEmpId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  orgService.deleteEmployee(editingEmpId);
+                  setEmpModalOpen(false);
+                }}
+                className="rounded-xl bg-orange-50 px-4 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100"
+              >
+                حذف عضو از گروه
+              </button>
+            ) : (
+              <div />
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setEmpModalOpen(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+              >
+                انصراف
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+              >
+                ذخیره عضو
+              </button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

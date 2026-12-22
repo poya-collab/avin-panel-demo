@@ -1,0 +1,341 @@
+import { useState, type ReactNode } from 'react';
+import {
+  Bot,
+  GraduationCap,
+  Home,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Network,
+  Newspaper,
+  RotateCcw,
+  ShieldCheck,
+  User,
+  X,
+} from 'lucide-react';
+import type { Employee, RouteId, UserRole } from '../../types';
+import { ROLE_LABELS } from '../../utils/permissions';
+import { toPersianDigits } from '../../utils/persian';
+import { Avatar } from '../ui/Avatar';
+import { BrandLogo } from './BrandLogo';
+
+interface AppShellProps {
+  currentRoute: RouteId;
+  onNavigate: (route: RouteId) => void;
+  currentUser: Employee;
+  activeRole: UserRole;
+  onRoleChange: (role: UserRole) => void;
+  unreadChatCount: number;
+  onOpenChatDrawer: () => void;
+  onResetDemo: () => void;
+  onLogout: () => void;
+  children: ReactNode;
+}
+
+const NAV_ITEMS: Array<{
+  id: RouteId;
+  label: string;
+  shortLabel: string;
+  icon: typeof Home;
+}> = [
+  { id: 'dashboard', label: 'پیشخوان فرماندهی', shortLabel: 'خانه', icon: Home },
+  { id: 'news', label: 'اخبار و رویدادها', shortLabel: 'رویدادها', icon: Newspaper },
+  { id: 'org-chart', label: 'چارت سازمانی', shortLabel: 'چارت', icon: Network },
+  { id: 'academy', label: 'آکادمی، SOP و رزومه', shortLabel: 'آکادمی', icon: GraduationCap },
+  { id: 'messages', label: 'پیام‌ها و گفتگو', shortLabel: 'چت', icon: MessageSquare },
+  { id: 'ai-hub', label: 'هوش مصنوعی اوین', shortLabel: 'AI', icon: Bot },
+  { id: 'profile', label: 'پروفایل من', shortLabel: 'پروفایل', icon: User },
+];
+
+const ROUTE_TITLES: Record<RouteId, { title: string; subtitle: string }> = {
+  dashboard: {
+    title: 'پیشخوان فرماندهی گروه دارویی اوین',
+    subtitle: 'نمای یکپارچه شاخص‌های کلیدی، رویدادها، تعاملات و چالش‌های روزانه',
+  },
+  news: {
+    title: 'اخبار و رویدادهای سازمانی',
+    subtitle: 'آرشیو گردهمایی‌ها، نمایشگاه‌ها و کنگره‌های علمی با فیلتر تخصصی',
+  },
+  'org-chart': {
+    title: 'چارت سازمانی پویا و چندشرکتی',
+    subtitle: 'مدیریت ساختار ۳ شرکت تابعه بدون تکرار اطلاعات پرسنل',
+  },
+  academy: {
+    title: 'آکادمی اوین، مرکز SOP و رزومه‌بانک',
+    subtitle: 'آموزش‌های تخصصی، کنترل نسخه مستندات و پایش متقاضیان استخدام',
+  },
+  messages: {
+    title: 'پیام‌رسان داخلی سازمان',
+    subtitle: 'گفتگوهای خصوصی و گروهی میان همکاران ۳ شرکت تابعه',
+  },
+  'ai-hub': {
+    title: 'مرکز دستیارهای هوش مصنوعی اوین',
+    subtitle: 'دستیارهای تخصصی فروش، رگولاتوری و تضمین کیفیت و منابع انسانی',
+  },
+  profile: {
+    title: 'فضای شخصی و پروفایل سازمانی',
+    subtitle: 'مشاهده گواهینامه‌ها، پیشرفت آموزشی و ویرایش اطلاعات پروفایل',
+  },
+};
+
+export function AppShell({
+  currentRoute,
+  onNavigate,
+  currentUser,
+  activeRole,
+  onRoleChange,
+  unreadChatCount,
+  onOpenChatDrawer,
+  onResetDemo,
+  onLogout,
+  children,
+}: AppShellProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleNav = (route: RouteId) => {
+    onNavigate(route);
+    setMobileMenuOpen(false);
+  };
+
+  const renderSidebarContent = () => (
+    <div className="flex h-full flex-col bg-slate-900 text-slate-100">
+      <div className="flex items-center justify-between border-b border-white/10 px-5 py-5">
+        <BrandLogo variant="light" />
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 lg:hidden"
+          aria-label="بستن منو"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Subsidiary indicator pills */}
+      <div className="border-b border-white/10 px-4 py-3">
+        <p className="mb-2 text-[10px] font-semibold tracking-wider text-slate-400">
+          شرکت‌های تابعه فعال
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {['اوین دارو', 'دارو درمان پارس', 'دنیادارو سپهر'].map((name) => (
+            <span
+              key={name}
+              className="rounded-lg bg-white/10 px-2 py-0.5 text-[10px] font-medium text-sky-100"
+            >
+              {name}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="منوی اصلی">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = currentRoute === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNav(item.id)}
+              className={`group flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
+                active
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Icon
+                  className={`h-4 w-4 ${active ? 'text-blue-900' : 'text-slate-400 group-hover:text-sky-200'}`}
+                />
+                <span>{item.label}</span>
+              </span>
+              {item.id === 'messages' && unreadChatCount > 0 && (
+                <span
+                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+                    active ? 'bg-amber-400 text-slate-900' : 'bg-amber-500 text-slate-950'
+                  }`}
+                >
+                  {toPersianDigits(unreadChatCount)}
+                </span>
+              )}
+              {item.id === 'ai-hub' && !active && (
+                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  امن
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Role switcher (for executive demo evaluation only) */}
+      <div className="border-t border-white/10 px-4 py-3">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+          <span>شبیه‌ساز نقش کاربری (دمو)</span>
+        </div>
+        <select
+          value={activeRole}
+          onChange={(e) => onRoleChange(e.target.value as UserRole)}
+          aria-label="انتخاب نقش کاربری دمو"
+          className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
+        >
+          {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
+            <option key={role} value={role}>
+              {ROLE_LABELS[role]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Footer actions */}
+      <div className="space-y-1.5 border-t border-white/10 p-3">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMenuOpen(false);
+            onResetDemo();
+          }}
+          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-amber-300"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          <span>بازنشانی داده‌های دمو</span>
+        </button>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>خروج از پورتال</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  const routeMeta = ROUTE_TITLES[currentRoute];
+
+  return (
+    <div className="flex min-h-screen bg-slate-50">
+      {/* Desktop Sidebar */}
+      <aside className="sticky top-0 hidden h-screen w-68 shrink-0 lg:block">
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="منوی موبایل"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main content area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Topbar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-3 px-4 py-3 lg:px-7">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 lg:hidden"
+                aria-label="باز کردن منو"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-base font-extrabold text-slate-900 lg:text-lg">
+                  {routeMeta.title}
+                </h1>
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  {routeMeta.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenChatDrawer}
+                className="relative inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:border-sky-200 hover:bg-sky-50 hover:text-blue-900"
+                aria-label="باز کردن کشوی گفتگو"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span className="hidden sm:inline">گفتگو</span>
+                {unreadChatCount > 0 && (
+                  <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-slate-950 tabular-nums">
+                    {toPersianDigits(unreadChatCount)}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('profile')}
+                className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white p-1.5 pl-3 transition hover:border-slate-300 hover:bg-slate-50"
+              >
+                <Avatar
+                  initials={currentUser.avatarInitials}
+                  colorClass={currentUser.avatarColor}
+                  size="xs"
+                />
+                <div className="hidden text-right leading-tight sm:block">
+                  <div className="text-xs font-bold text-slate-900">{currentUser.fullName}</div>
+                  <div className="text-[10px] text-slate-500">{ROLE_LABELS[activeRole]}</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Page body */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-24 lg:px-7 lg:py-6 lg:pb-8">
+          {children}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav
+        aria-label="ناوبری پایین موبایل"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden"
+      >
+        <div className="grid grid-cols-5 gap-1">
+          {NAV_ITEMS.filter((i) =>
+            ['dashboard', 'org-chart', 'academy', 'messages', 'ai-hub'].includes(i.id),
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = currentRoute === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNav(item.id)}
+                className={`relative flex flex-col items-center justify-center rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                  active ? 'bg-sky-50 text-blue-900' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <Icon className="mb-0.5 h-4 w-4" />
+                <span>{item.shortLabel}</span>
+                {item.id === 'messages' && unreadChatCount > 0 && (
+                  <span className="absolute top-1 left-3 h-2 w-2 rounded-full bg-amber-500" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

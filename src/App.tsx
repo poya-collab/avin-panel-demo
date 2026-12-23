@@ -111,14 +111,25 @@ export function App() {
     setSession(next);
   };
 
-  const handleLogin = (identifier: string): string | null => {
-    const result = authService.loginWithIdentifier(identifier);
+  const handleLogin = (identifier: string, password: string): string | null => {
+    const result = authService.loginWithPassword(identifier, password);
     if (!result.session) {
-      return result.error ?? 'کاربری با این نام کاربری یا ایمیل سازمانی یافت نشد.';
+      return result.error ?? 'نام کاربری یا رمز عبور نادرست است.';
     }
     setSession(result.session);
     navigate('dashboard');
     showToast('ورود به پورتال گروه دارویی اوین با موفقیت انجام شد.');
+    return null;
+  };
+
+  const handleOtpLogin = (identifier: string): string | null => {
+    const result = authService.loginWithIdentifier(identifier);
+    if (!result.session) {
+      return result.error ?? 'کاربری با این شماره تلفن یافت نشد.';
+    }
+    setSession(result.session);
+    navigate('dashboard');
+    showToast('ورود با رمز یک‌بارمصرف با موفقیت انجام شد.');
     return null;
   };
 
@@ -205,9 +216,16 @@ export function App() {
 
   if (!session || !currentUser) {
     return (
-      <LoginPage companies={db.companies} drugPortfolio={db.drugPortfolio} onLogin={handleLogin} />
+      <LoginPage
+        companies={db.companies}
+        drugPortfolio={db.drugPortfolio}
+        onLogin={handleLogin}
+        onOtpLogin={handleOtpLogin}
+      />
     );
   }
+
+  const actualRole = session.actualRole ?? currentUser.systemRole;
 
   const activeCompanyId = session.selectedCompanyId ?? 'all';
   const visibleChatThreads = chatService.getThreadsForUser(db.chatThreads, currentUser.id);
@@ -228,6 +246,7 @@ export function App() {
         onOpenPermissions={() => setPermissionsOpen(true)}
         currentUser={currentUser}
         activeRole={session.role}
+        actualRole={actualRole}
         onRoleChange={handleRoleChange}
         unreadChatCount={unreadChatCount}
         onOpenChatDrawer={() => {
@@ -288,6 +307,7 @@ export function App() {
             db={db}
             currentUserId={currentUser.id}
             activeRole={session.role}
+            permissionOverrides={currentUser.permissionOverrides}
             activeCompanyId={activeCompanyId}
             focusAnalyticsSignal={orgAnalyticsSignal}
             onCompanyChange={handleCompanyChange}

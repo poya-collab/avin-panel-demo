@@ -37,6 +37,9 @@ const DEFAULT_CONFIG: AttendanceIntegrationConfig = {
 export const attendanceService = {
   addRequest(input: AttendanceRequestInput, employee: Employee): AttendanceRequest {
     const parsed = attendanceRequestSchema.parse(input);
+    if (parsed.endDateJalali < parsed.startDateJalali) {
+      throw new Error('تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.');
+    }
     const primaryCompanyId =
       employee.memberships.find((m) => m.isPrimary)?.companyId ?? 'avin-darou';
     const created: AttendanceRequest = {

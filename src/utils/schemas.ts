@@ -383,36 +383,47 @@ export const aiConfigSchema = z.object({
   apiKey: z.string().trim().max(240),
 });
 
-export const attendanceRequestSchema = z.object({
-  type: z.enum(['مرخصی روزانه', 'مرخصی ساعتی', 'مأموریت', 'اصلاح تردد']),
-  startDateJalali: z
-    .preprocess(normalizedNumericString, z.string())
-    .pipe(
-      z
-        .string()
-        .regex(
-          /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
-          'تاریخ شروع شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
-        ),
-    ),
-  endDateJalali: z
-    .preprocess(normalizedNumericString, z.string())
-    .pipe(
-      z
-        .string()
-        .regex(
-          /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
-          'تاریخ پایان شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
-        ),
-    ),
-  startTime: z
-    .preprocess(normalizedNumericString, z.string().optional())
-    .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت شروع معتبر وارد کنید (مثلاً 08:30)'),
-  endTime: z
-    .preprocess(normalizedNumericString, z.string().optional())
-    .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت پایان معتبر وارد کنید (مثلاً 11:00)'),
-  reason: z.string().trim().min(4, 'توضیح یا دلیل درخواست حداقل ۴ کاراکتر است').max(400),
-});
+export const attendanceRequestSchema = z
+  .object({
+    type: z.enum(['مرخصی روزانه', 'مرخصی ساعتی', 'مأموریت', 'اصلاح تردد']),
+    startDateJalali: z
+      .preprocess(
+        (v) => (typeof v === 'string' ? toEnglishDigits(v).trim().replace(/\//g, '-') : v),
+        z.string(),
+      )
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+            'تاریخ شروع شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
+          ),
+      ),
+    endDateJalali: z
+      .preprocess(
+        (v) => (typeof v === 'string' ? toEnglishDigits(v).trim().replace(/\//g, '-') : v),
+        z.string(),
+      )
+      .pipe(
+        z
+          .string()
+          .regex(
+            /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
+            'تاریخ پایان شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
+          ),
+      ),
+    startTime: z
+      .preprocess(normalizedNumericString, z.string().optional())
+      .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت شروع معتبر وارد کنید (مثلاً 08:30)'),
+    endTime: z
+      .preprocess(normalizedNumericString, z.string().optional())
+      .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت پایان معتبر وارد کنید (مثلاً 11:00)'),
+    reason: z.string().trim().min(4, 'توضیح یا دلیل درخواست حداقل ۴ کاراکتر است').max(400),
+  })
+  .refine((d) => d.endDateJalali >= d.startDateJalali, {
+    message: 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.',
+    path: ['endDateJalali'],
+  });
 
 export const attendanceIntegrationSchema = z.object({
   vendor: z.enum(['پگاه‌سیستم', 'علم و صنعت', 'چارگون', 'کسرا', 'سفارشی / API']),

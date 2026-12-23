@@ -47,7 +47,7 @@ import {
   hasPermission,
   type PermissionOverrides,
 } from '../utils/permissions';
-import { formatDurationFa, formatNumberFa, toPersianDigits } from '../utils/persian';
+import { formatDurationFa, formatNumberFa, toEnglishDigits, toPersianDigits } from '../utils/persian';
 import {
   candidateCreateSchema,
   candidateEvaluationSchema,
@@ -514,6 +514,16 @@ export function AcademyPage({
       setInterviewError('حداقل یک مصاحبه‌کننده انتخاب کنید.');
       return;
     }
+    const normalizedDate = toEnglishDigits(interviewDate).trim().replace(/\//g, '-');
+    if (!/^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(normalizedDate)) {
+      setInterviewError('فرمت تاریخ مصاحبه معتبر نیست (مثلاً ۱۴۰۵/۱۰/۰۵ یا 1405-10-05).');
+      return;
+    }
+    const normalizedTime = toEnglishDigits(interviewTime).trim();
+    if (!/^\d{1,2}:\d{2}$/.test(normalizedTime)) {
+      setInterviewError('فرمت ساعت مصاحبه معتبر نیست (مثلاً 10:30).');
+      return;
+    }
     try {
       const scope = hasPermission(activeRole, 'calendar:manage_holding', permissionOverrides)
         ? 'company'
@@ -527,8 +537,8 @@ export function AcademyPage({
       calendarService.addEvent(
         {
           title: `مصاحبه ${editingCandidate.fullName} (${editingCandidate.targetRole})`,
-          dateJalali: interviewDate,
-          timeLabel: interviewTime,
+          dateJalali: normalizedDate,
+          timeLabel: normalizedTime,
           location: interviewLocation,
           description: `مصاحبه تخصصی واحد ${editingCandidate.departmentName} — مصاحبه‌کنندگان: ${interviewerList}`,
           category: 'جلسه',
@@ -544,13 +554,24 @@ export function AcademyPage({
       );
       academyService.setCandidateInterviewDate(
         editingCandidate.id,
-        interviewDate,
+        normalizedDate,
         selectedInterviewers,
       );
+      setInterviewDate(normalizedDate);
       setInterviewError('');
       onNotify(`جلسه مصاحبه ${editingCandidate.fullName} در تقویم پیشخوان ثبت شد.`);
     } catch (err) {
-      setInterviewError(err instanceof Error ? err.message : 'خطا در زمان‌بندی مصاحبه');
+      if (
+        err &&
+        typeof err === 'object' &&
+        'issues' in err &&
+        Array.isArray((err as { issues: Array<{ message?: string }> }).issues)
+      ) {
+        const firstMsg = (err as { issues: Array<{ message?: string }> }).issues[0]?.message;
+        setInterviewError(firstMsg ?? 'اطلاعات زمان‌بندی مصاحبه نامعتبر است.');
+      } else {
+        setInterviewError(err instanceof Error ? err.message : 'خطا در زمان‌بندی مصاحبه');
+      }
     }
   };
 
@@ -591,28 +612,30 @@ export function AcademyPage({
             <span>فرم‌ها و SOPها</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('resumes')}
-            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
-              activeTab === 'resumes'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <UserCheck className="h-4 w-4" />
-            <span>رزومه‌بانک</span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
+          {canViewResumes && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('resumes')}
+              className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${
                 activeTab === 'resumes'
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
-              <Lock className="h-2.5 w-2.5" />
-              مدیران و منابع انسانی
-            </span>
-          </button>
+              <UserCheck className="h-4 w-4" />
+              <span>رزومه‌بانک</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
+                  activeTab === 'resumes'
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+                }`}
+              >
+                <Lock className="h-2.5 w-2.5" />
+                مدیران و منابع انسانی
+              </span>
+            </button>
+          )}
         </div>
 
         {activeTab === 'courses' && canManage && (
@@ -1275,7 +1298,7 @@ export function AcademyPage({
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <span
                           className="inline-flex items-center gap-0.5"
-                          aria-label={`امتیاز ${cand.rating}`}
+                          aria-label={`امتیاز ${toPersianDigits(cand.rating)}`}
                         >
                           {[1, 2, 3, 4, 5].map((n) => (
                             <Star

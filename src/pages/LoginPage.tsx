@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { Company } from '../types';
 import { getCompanyBrand, GROUP_BRAND } from '../data/brandConfig';
-import { authService } from '../services/authService';
+import { authService, DEMO_DEFAULT_PASSWORD } from '../services/authService';
 import { smsService } from '../services/smsService';
 import type { DrugRecord } from '../types';
 import { forgotPasswordSchema, loginSchema } from '../utils/schemas';
@@ -23,13 +23,14 @@ import { Modal } from '../components/ui/Modal';
 interface LoginPageProps {
   companies: Company[];
   drugPortfolio: DrugRecord[];
-  onLogin: (identifier: string) => string | null;
+  onLogin: (identifier: string, password: string) => string | null;
+  onOtpLogin: (identifier: string) => string | null;
 }
 
-export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps) {
+export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: LoginPageProps) {
   const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
   const [identifier, setIdentifier] = useState('a.radmehr');
-  const [password, setPassword] = useState('Avin@1405');
+  const [password, setPassword] = useState(DEMO_DEFAULT_PASSWORD);
   const [otpMobile, setOtpMobile] = useState('09120001001');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -44,6 +45,9 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
   const [forgotOtpCode, setForgotOtpCode] = useState('');
   const [forgotOtpHint, setForgotOtpHint] = useState<string | null>(null);
   const [forgotVerified, setForgotVerified] = useState(false);
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotCompleted, setForgotCompleted] = useState(false);
   const [forgotResult, setForgotResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const selectedCompany = companies.find((c) => c.id === activeCompanyId) ?? companies[0];
@@ -84,16 +88,43 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
       return;
     }
 
-    const verifyRes = await smsService.verifyOtp(forgotIdentifier, forgotOtpCode);
-    if (!verifyRes.ok) {
-      setForgotResult({ ok: false, message: verifyRes.message });
+    if (!forgotVerified) {
+      const verifyRes = await smsService.verifyOtp(forgotIdentifier, forgotOtpCode);
+      if (!verifyRes.ok) {
+        setForgotResult({ ok: false, message: verifyRes.message });
+        return;
+      }
+      setForgotVerified(true);
+      setForgotNewPassword('');
+      setForgotConfirmPassword('');
+      setForgotResult({
+        ok: true,
+        message: 'کد پیامک تأیید شد. لطفاً رمز عبور جدید خود را ثبت کنید.',
+      });
       return;
     }
-    setForgotVerified(true);
-    setForgotResult({
-      ok: true,
-      message: 'کد پیامک تأیید شد. لینک تغییر رمز عبور برای حساب شما آماده است.',
-    });
+
+    if (forgotNewPassword.length < 6) {
+      setForgotResult({
+        ok: false,
+        message: 'رمز عبور جدید باید حداقل ۶ کاراکتر باشد.',
+      });
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotResult({
+        ok: false,
+        message: 'رمز عبور جدید و تکرار آن یکسان نیستند.',
+      });
+      return;
+    }
+    const resetRes = authService.resetPassword(forgotIdentifier, forgotNewPassword);
+    setForgotResult(resetRes);
+    if (resetRes.ok) {
+      setForgotCompleted(true);
+      setIdentifier(forgotIdentifier);
+      setPassword(forgotNewPassword);
+    }
   };
 
   const handleSendLoginOtp = async () => {
@@ -125,7 +156,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
       setError(verifyRes.message);
       return;
     }
-    const loginErr = onLogin(otpMobile);
+    const loginErr = onOtpLogin(otpMobile);
     setError(loginErr ?? '');
   };
 
@@ -136,7 +167,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
       setError(result.error.issues[0]?.message ?? 'اطلاعات ورود نامعتبر است');
       return;
     }
-    const loginErr = onLogin(result.data.identifier);
+    const loginErr = onLogin(result.data.identifier, result.data.password);
     setError(loginErr ?? '');
   };
 
@@ -235,7 +266,13 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
                         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
                       />
                     </div>
-                    <div className="mt-1.5 flex justify-end">
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-400">
+                        رمز نمایشی:{' '}
+                        <span dir="ltr" className="font-mono font-bold text-slate-600">
+                          {DEMO_DEFAULT_PASSWORD}
+                        </span>
+                      </span>
                       <button
                         type="button"
                         onClick={() => {
@@ -244,6 +281,9 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
                           setForgotOtpCode('');
                           setForgotOtpHint(null);
                           setForgotVerified(false);
+                          setForgotCompleted(false);
+                          setForgotNewPassword('');
+                          setForgotConfirmPassword('');
                           setForgotResult(null);
                           setForgotOpen(true);
                         }}
@@ -537,6 +577,45 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
             </div>
           )}
 
+          {forgotVerified && !forgotCompleted && (
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="forgot-new-password"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  رمز عبور جدید
+                </label>
+                <input
+                  id="forgot-new-password"
+                  type="password"
+                  dir="ltr"
+                  value={forgotNewPassword}
+                  onChange={(e) => setForgotNewPassword(e.target.value)}
+                  placeholder="حداقل ۶ کاراکتر"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="forgot-confirm-password"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  تکرار رمز عبور جدید
+                </label>
+                <input
+                  id="forgot-confirm-password"
+                  type="password"
+                  dir="ltr"
+                  value={forgotConfirmPassword}
+                  onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                  placeholder="تکرار رمز عبور جدید"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+                />
+              </div>
+            </div>
+          )}
+
           {forgotResult && (
             <div
               className={`rounded-xl px-3.5 py-2.5 text-xs leading-5 ${
@@ -562,12 +641,16 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
             >
               بستن
             </button>
-            {!forgotVerified && (
+            {!forgotCompleted && (
               <button
                 type="submit"
                 className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-900"
               >
-                {forgotOtpSent ? 'تأیید کد ۶ رقمی' : 'ارسال کد بازیابی'}
+                {forgotVerified
+                  ? 'ثبت رمز جدید'
+                  : forgotOtpSent
+                    ? 'تأیید کد ۶ رقمی'
+                    : 'ارسال کد بازیابی'}
               </button>
             )}
           </div>

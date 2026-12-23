@@ -228,15 +228,96 @@ export function JalaliCalendarWidget({
     [visibleEvents, categoryFilter],
   );
 
+  const baseEventById = useMemo(
+    () => new Map(visibleEvents.map((e) => [e.id, e])),
+    [visibleEvents],
+  );
+
+  const expandedEvents = useMemo(() => {
+    const startKey =
+      calendarMode === 'jalali'
+        ? formatJalaliKey({ year: jYear, month: jMonth, day: 1 })
+        : formatJalaliKey(dateToJalali(new Date(Date.UTC(gYear, gMonth - 1, 1, 12, 0, 0))));
+    const endKey =
+      calendarMode === 'jalali'
+        ? formatJalaliKey({
+            year: jYear,
+            month: jMonth,
+            day: getJalaliMonthMeta(jYear, jMonth).daysInMonth,
+          })
+        : formatJalaliKey(
+            dateToJalali(
+              new Date(
+                Date.UTC(gYear, gMonth - 1, getGregorianMonthMeta(gYear, gMonth).daysInMonth, 12),
+              ),
+            ),
+          );
+
+    const anchorDate = jalaliKeyToDate(selectedDayKey) ?? new Date();
+    const weekStart = formatJalaliKey(
+      dateToJalali(new Date(anchorDate.getTime() - 7 * 86_400_000)),
+    );
+    const weekEnd = formatJalaliKey(dateToJalali(new Date(anchorDate.getTime() + 7 * 86_400_000)));
+    const rangeStartStr = weekStart < startKey ? weekStart : startKey;
+    const rangeEndStr = weekEnd > endKey ? weekEnd : endKey;
+    const rangeStartDate = jalaliKeyToDate(rangeStartStr);
+    const rangeEndDate = jalaliKeyToDate(rangeEndStr);
+    if (!rangeStartDate || !rangeEndDate) return filteredEvents;
+
+    const results: CalendarEvent[] = [];
+    for (const evt of filteredEvents) {
+      results.push(evt);
+      const rec = evt.recurrence ?? 'none';
+      if (rec === 'none') continue;
+
+      const baseDate = jalaliKeyToDate(evt.dateJalali);
+      if (!baseDate) continue;
+
+      if (rec === 'daily' || rec === 'weekly') {
+        const stepDays = rec === 'daily' ? 1 : 7;
+        let cursor = new Date(baseDate.getTime() + stepDays * 86_400_000);
+        let guard = 0;
+        while (cursor.getTime() <= rangeEndDate.getTime() && guard < 90) {
+          guard += 1;
+          if (cursor.getTime() >= rangeStartDate.getTime()) {
+            const occKey = formatJalaliKey(dateToJalali(cursor));
+            results.push({ ...evt, id: `${evt.id}__${occKey}`, dateJalali: occKey });
+          }
+          cursor = new Date(cursor.getTime() + stepDays * 86_400_000);
+        }
+      } else if (rec === 'monthly') {
+        const [baseY, baseM, baseD] = evt.dateJalali.split('-').map(Number);
+        if (!baseY || !baseM || !baseD) continue;
+        let cursorYM = { year: baseY, month: baseM };
+        for (let i = 1; i <= 12; i++) {
+          cursorYM = stepJalaliMonth(cursorYM.year, cursorYM.month, 1);
+          const { daysInMonth } = getJalaliMonthMeta(cursorYM.year, cursorYM.month);
+          const occKey = formatJalaliKey({
+            year: cursorYM.year,
+            month: cursorYM.month,
+            day: Math.min(baseD, daysInMonth),
+          });
+          const occDate = jalaliKeyToDate(occKey);
+          if (!occDate) continue;
+          if (occDate.getTime() > rangeEndDate.getTime()) break;
+          if (occDate.getTime() >= rangeStartDate.getTime()) {
+            results.push({ ...evt, id: `${evt.id}__${occKey}`, dateJalali: occKey });
+          }
+        }
+      }
+    }
+    return results;
+  }, [filteredEvents, calendarMode, jYear, jMonth, gYear, gMonth, selectedDayKey]);
+
   const dayEventsMap = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
-    filteredEvents.forEach((evt) => {
+    expandedEvents.forEach((evt) => {
       const arr = map.get(evt.dateJalali) ?? [];
       arr.push(evt);
       map.set(evt.dateJalali, arr);
     });
     return map;
-  }, [filteredEvents]);
+  }, [expandedEvents]);
 
   const jMeta = useMemo(() => getJalaliMonthMeta(jYear, jMonth), [jYear, jMonth]);
   const gMeta = useMemo(() => getGregorianMonthMeta(gYear, gMonth), [gYear, gMonth]);
@@ -249,14 +330,14 @@ export function JalaliCalendarWidget({
   const monthEvents = useMemo(() => {
     if (calendarMode === 'jalali') {
       const prefix = `${jYear}-${String(jMonth).padStart(2, '0')}-`;
-      return filteredEvents
+      return expandedEvents
         .filter((e) => e.dateJalali.startsWith(prefix))
         .sort(
           (a, b) =>
             a.dateJalali.localeCompare(b.dateJalali) || a.timeLabel.localeCompare(b.timeLabel),
         );
     }
-    return filteredEvents
+    return expandedEvents
       .filter((e) => {
         const d = jalaliKeyToDate(e.dateJalali);
         return d && d.getUTCFullYear() === gYear && d.getUTCMonth() + 1 === gMonth;
@@ -265,7 +346,7 @@ export function JalaliCalendarWidget({
         (a, b) =>
           a.dateJalali.localeCompare(b.dateJalali) || a.timeLabel.localeCompare(b.timeLabel),
       );
-  }, [calendarMode, filteredEvents, jYear, jMonth, gYear, gMonth]);
+  }, [calendarMode, expandedEvents, jYear, jMonth, gYear, gMonth]);
 
   const selectedDayEvents = (dayEventsMap.get(selectedDayKey) ?? []).sort((a, b) =>
     a.timeLabel.localeCompare(b.timeLabel),
@@ -300,23 +381,25 @@ export function JalaliCalendarWidget({
       : formatGregorianDisplayFromJalaliKey(jalaliKey);
 
   const openEditModal = (evt: CalendarEvent) => {
+    const baseId = evt.id.split('__')[0];
+    const base = baseEventById.get(baseId) ?? evt;
     setDetailEvent(null);
-    setEditingId(evt.id);
+    setEditingId(base.id);
     setForm({
-      title: evt.title,
-      dateJalali: evt.dateJalali,
-      timeLabel: evt.timeLabel,
-      location: evt.location,
-      description: evt.description,
-      category: evt.category,
-      scope: evt.scope,
-      companyId: evt.companyId,
-      departmentName: evt.departmentName ?? '',
-      recurrence: evt.recurrence ?? 'none',
-      reminder: evt.reminder ?? 'none',
-      invitedEmployeeIds: evt.invitedEmployeeIds ?? [],
-      onlineMeetingUrl: evt.onlineMeetingUrl ?? '',
-      isInterview: evt.isInterview ?? false,
+      title: base.title,
+      dateJalali: base.dateJalali,
+      timeLabel: base.timeLabel,
+      location: base.location,
+      description: base.description,
+      category: base.category,
+      scope: base.scope,
+      companyId: base.companyId,
+      departmentName: base.departmentName ?? '',
+      recurrence: base.recurrence ?? 'none',
+      reminder: base.reminder ?? 'none',
+      invitedEmployeeIds: base.invitedEmployeeIds ?? [],
+      onlineMeetingUrl: base.onlineMeetingUrl ?? '',
+      isInterview: base.isInterview ?? false,
     });
     setFormError('');
     setFormOpen(true);
@@ -352,9 +435,10 @@ export function JalaliCalendarWidget({
 
   const confirmDeleteEvent = () => {
     if (!deleteEventTarget) return;
+    const baseId = deleteEventTarget.id.split('__')[0];
     try {
       calendarService.deleteEvent(
-        deleteEventTarget.id,
+        baseId,
         currentUserId,
         activeRole,
         permissionOverrides,
@@ -972,7 +1056,7 @@ export function JalaliCalendarWidget({
           <div className="grid gap-2.5 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                انتخاب تاریخ (Date Picker)
+                انتخاب تاریخ
               </label>
               <input
                 type="date"

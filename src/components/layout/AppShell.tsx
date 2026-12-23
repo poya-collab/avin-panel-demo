@@ -36,6 +36,7 @@ interface AppShellProps {
   onOpenPermissions: () => void;
   currentUser: Employee;
   activeRole: UserRole;
+  actualRole?: UserRole;
   onRoleChange: (role: UserRole) => void;
   unreadChatCount: number;
   onOpenChatDrawer: () => void;
@@ -124,6 +125,7 @@ export function AppShell({
   onOpenPermissions,
   currentUser,
   activeRole,
+  actualRole,
   onRoleChange,
   unreadChatCount,
   onOpenChatDrawer,
@@ -266,50 +268,47 @@ export function AppShell({
                   {toPersianDigits(unreadChatCount)}
                 </span>
               )}
-              {item.id === 'ai-hub' && !active && (
-                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                  امن
-                </span>
-              )}
             </button>
           );
         })}
       </nav>
 
-      {/* Role switcher (for testing RBAC access) */}
-      <div className="space-y-2 border-t border-white/10 px-4 py-3">
-        <div>
-          <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span>نمایش با نقش (تست دسترسی)</span>
+      {/* Role switcher (strictly visible only when underlying authenticated account is admin) */}
+      {(actualRole ?? currentUser.systemRole) === 'admin' && (
+        <div className="space-y-2 border-t border-white/10 px-4 py-3">
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-slate-400">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+              <span>نمایش با نقش (تست دسترسی)</span>
+            </div>
+            <select
+              value={activeRole}
+              onChange={(e) => onRoleChange(e.target.value as UserRole)}
+              aria-label="نمایش با نقش (تست دسترسی)"
+              className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
+            >
+              {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
+                <option key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
           </div>
-          <select
-            value={activeRole}
-            onChange={(e) => onRoleChange(e.target.value as UserRole)}
-            aria-label="نمایش با نقش (تست دسترسی)"
-            className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
-          >
-            {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
+          {activeRole === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenPermissions();
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>مدیریت دسترسی‌ها</span>
+            </button>
+          )}
         </div>
-        {activeRole === 'admin' && (
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenPermissions();
-            }}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>مدیریت دسترسی‌ها</span>
-          </button>
-        )}
-      </div>
+      )}
 
       {/* Footer actions */}
       <div className="border-t border-white/10 p-3">

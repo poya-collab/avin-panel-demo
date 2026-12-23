@@ -19,7 +19,7 @@ import { aiConfigService, AI_PROVIDER_DEFAULTS } from '../services/aiConfigServi
 import type { AiAssistant, AiMessage, AiProvider, PortalDatabase, UserRole } from '../types';
 import { formatIsoToJalaliDisplay } from '../utils/jalali';
 import { canConfigureAiHub, type PermissionOverrides } from '../utils/permissions';
-import { formatTimeNowFa, generateId } from '../utils/persian';
+import { formatTimeNowFa, generateId, toPersianDigits } from '../utils/persian';
 import { Badge } from '../components/ui/Badge';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
 
@@ -242,7 +242,7 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
                     >
                       {renderIcon(assistant.iconKey)}
                     </div>
-                    <Badge tone="slate">{attachedDocs} سند فعال</Badge>
+                    <Badge tone="slate">{toPersianDigits(attachedDocs)} سند فعال</Badge>
                   </div>
                   <h3 className="mt-2.5 text-sm font-bold text-slate-900">{assistant.name}</h3>
                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-600">

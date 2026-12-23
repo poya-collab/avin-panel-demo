@@ -18,6 +18,7 @@ import {
 import type { Company, Department, Employee, UserRole } from '../../types';
 import { orgService } from '../../services/orgService';
 import { ROLE_LABELS } from '../../utils/permissions';
+import { formatIsoToJalaliDisplay } from '../../utils/jalali';
 import { safeMailtoHref, toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -253,7 +254,7 @@ export function EmployeeProfileModal({
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                  شروع: {toPersianDigits(employee.joinDate)}
+                  شروع: {formatIsoToJalaliDisplay(employee.joinDate)}
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Briefcase className="h-3.5 w-3.5 text-slate-400" />

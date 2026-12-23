@@ -410,6 +410,7 @@ export interface KnowledgeDocument {
 export interface UserSession {
   employeeId: string;
   role: UserRole;
+  actualRole?: UserRole; // real authenticated account role (never altered by admin role-view switcher)
   loggedInAt: string;
   selectedCompanyId: CompanyId | 'all';
 }

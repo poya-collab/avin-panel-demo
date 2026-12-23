@@ -59,9 +59,14 @@ export function HrAnalyticsCharts({
   const marriedPct = Math.round((marriedCount / maritalSpecifiedTotal) * 100);
   const maritalUnspecified = scopedEmployees.length - (marriedCount + singleCount);
 
-  const managerIds = new Set(db.departments.map((d) => d.headEmployeeId).filter(Boolean));
+  const specialistTitleRe = /کارشناس|تحلیل‌گر|حسابدار|پشتیبان|دستیار/;
+  const managerTitleRe = /مدیر|رئیس|معاون|سرپرست/;
   const managersCount = scopedEmployees.filter(
-    (e) => e.systemRole === 'admin' || e.systemRole === 'manager' || managerIds.has(e.id),
+    (e) =>
+      !specialistTitleRe.test(e.primaryTitle) &&
+      (e.systemRole === 'admin' ||
+        e.systemRole === 'manager' ||
+        (e.systemRole === 'hr' && managerTitleRe.test(e.primaryTitle))),
   ).length;
   const specialistsCount = Math.max(0, scopedEmployees.length - managersCount);
   const mgrRatio =

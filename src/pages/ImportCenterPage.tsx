@@ -276,6 +276,10 @@ export function ImportCenterPage({
   const [rawRows, setRawRows] = useState<Array<Record<string, unknown>>>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [parseError, setParseError] = useState('');
+  const [commitReport, setCommitReport] = useState<{
+    inserted: number;
+    failures: Array<{ rowNumber: number; summary: string; reason: string }>;
+  } | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -319,6 +323,7 @@ export function ImportCenterPage({
       setHeaders(detectedHeaders);
       setRawRows(rows);
       setMapping(autoMap);
+      setCommitReport(null);
       setStep(3);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'خطا در خواندن فایل اکسل / CSV');
@@ -326,6 +331,42 @@ export function ImportCenterPage({
   };
 
   const validatedRows = useMemo(() => {
+    const resolveCompanyId = (raw: unknown, fallbackId: string): string => {
+      const val = String(raw ?? '').trim();
+      if (!val) return fallbackId;
+      const lower = val.toLowerCase();
+      const matched = db.companies.find(
+        (c) =>
+          c.id.toLowerCase() === lower ||
+          c.code.toLowerCase() === lower ||
+          c.nameFa.trim() === val ||
+          c.shortName.trim() === val ||
+          c.nameEn.toLowerCase() === lower ||
+          c.nameFa.includes(val),
+      );
+      return matched?.id ?? val;
+    };
+
+    const resolveDepartmentId = (raw: unknown, companyId: string): string => {
+      const val = String(raw ?? '').trim();
+      const companyDepts = db.departments.filter((d) => d.companyId === companyId);
+      if (!val) return companyDepts[0]?.id ?? '';
+      const lower = val.toLowerCase();
+      const matchInCompany = companyDepts.find(
+        (d) =>
+          d.id.toLowerCase() === lower ||
+          d.code.toLowerCase() === lower ||
+          d.name.trim() === val ||
+          d.name.includes(val),
+      );
+      if (matchInCompany) return matchInCompany.id;
+      const anyMatch = db.departments.find(
+        (d) =>
+          d.id.toLowerCase() === lower || d.code.toLowerCase() === lower || d.name.trim() === val,
+      );
+      return anyMatch?.id ?? val;
+    };
+
     return rawRows.map((row, index) => {
       const mapped: Record<string, unknown> = {};
       moduleSpec.fields.forEach((f) => {
@@ -333,11 +374,12 @@ export function ImportCenterPage({
         mapped[f.key] = col ? row[col] : '';
       });
 
+      const defaultCompanyId = db.companies[0]?.id ?? 'avin-darou';
+      const resolvedCompanyId = resolveCompanyId(mapped.companyId, defaultCompanyId);
+
       if (target === 'employees') {
-        const defaultCompanyId = db.companies[0]?.id ?? 'avin-darou';
-        const companyId = String(mapped.companyId || defaultCompanyId).trim();
-        const companyDepts = db.departments.filter((d) => d.companyId === companyId);
-        const departmentId = String(mapped.departmentId || companyDepts[0]?.id || '').trim();
+        const companyId = resolvedCompanyId;
+        const departmentId = resolveDepartmentId(mapped.departmentId, companyId);
         const res = employeeSchema.safeParse({
           fullName: String(mapped.fullName ?? ''),
           handle: String(mapped.handle ?? ''),
@@ -370,7 +412,10 @@ export function ImportCenterPage({
       }
 
       if (target === 'drugs') {
-        const res = drugRecordSchema.safeParse(mapped);
+        const res = drugRecordSchema.safeParse({
+          ...mapped,
+          companyId: resolvedCompanyId,
+        });
         return {
           index,
           mapped,
@@ -382,7 +427,7 @@ export function ImportCenterPage({
 
       if (target === 'departments') {
         const res = departmentSchema.safeParse({
-          companyId: String(mapped.companyId || db.companies[0]?.id || 'avin-darou'),
+          companyId: resolvedCompanyId,
           name: String(mapped.name ?? ''),
           code: String(mapped.code ?? ''),
           description: String(mapped.description ?? ''),
@@ -401,7 +446,7 @@ export function ImportCenterPage({
 
       const res = candidateImportSchema.safeParse({
         ...mapped,
-        companyId: String(mapped.companyId || db.companies[0]?.id || 'avin-darou'),
+        companyId: resolvedCompanyId,
         status: 'interviewing',
       });
       return {
@@ -419,10 +464,20 @@ export function ImportCenterPage({
 
   const handleCommit = () => {
     let inserted = 0;
-    let skipped = 0;
+    const failures: Array<{ rowNumber: number; summary: string; reason: string }> = [];
     validatedRows.forEach((row) => {
+      const summary =
+        Object.values(row.mapped)
+          .filter((v) => String(v).trim() !== '')
+          .slice(0, 3)
+          .join(' • ') || `ردیف ${row.index + 1}`;
+
       if (!row.valid || !row.data) {
-        skipped += 1;
+        failures.push({
+          rowNumber: row.index + 1,
+          summary,
+          reason: row.error || 'خطای اعتبارسنجی اطلاعات',
+        });
         return;
       }
       try {
@@ -443,12 +498,18 @@ export function ImportCenterPage({
           academyService.importCandidate(row.data as Record<string, unknown>, actorName);
         }
         inserted += 1;
-      } catch {
-        skipped += 1;
+      } catch (err) {
+        failures.push({
+          rowNumber: row.index + 1,
+          summary,
+          reason:
+            err instanceof Error ? err.message : 'رد شده به دلیل خطای سامانه یا محدودیت دسترسی',
+        });
       }
     });
+    setCommitReport({ inserted, failures });
     onNotify(
-      `${formatNumberFa(inserted)} ردیف معتبر با موفقیت ثبت شد (${formatNumberFa(skipped)} ردیف رد شد).`,
+      `${formatNumberFa(inserted)} ردیف معتبر با موفقیت ثبت شد (${formatNumberFa(failures.length)} ردیف رد شد).`,
     );
     setRawRows([]);
     setHeaders([]);
@@ -580,6 +641,44 @@ export function ImportCenterPage({
           </div>
         </div>
       </section>
+
+      {/* Inline Commit Report (shows exact reason per skipped/rejected row) */}
+      {commitReport && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <Badge tone="sage">{formatNumberFa(commitReport.inserted)} ردیف ثبت شد</Badge>
+              {commitReport.failures.length > 0 && (
+                <Badge tone="amber">
+                  {formatNumberFa(commitReport.failures.length)} ردیف ثبت نشد
+                </Badge>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setCommitReport(null)}
+              className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+            >
+              بستن گزارش
+            </button>
+          </div>
+          {commitReport.failures.length > 0 && (
+            <div className="mt-3 max-h-56 space-y-1.5 overflow-y-auto rounded-2xl border border-amber-200 bg-amber-50/50 p-3">
+              {commitReport.failures.map((f) => (
+                <div
+                  key={`${f.rowNumber}-${f.summary}`}
+                  className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs"
+                >
+                  <span className="font-bold text-slate-800">
+                    ردیف {toPersianDigits(f.rowNumber)}: {f.summary}
+                  </span>
+                  <span className="font-medium text-red-700">{f.reason}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Stepper */}
       <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">

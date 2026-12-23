@@ -53,12 +53,21 @@ export const chatService = {
   },
 
   createGroupThread(title: string, participantIds: string[]): ChatThread {
+    const uniqueSorted = Array.from(new Set(participantIds.filter(Boolean))).sort();
+    const signature = uniqueSorted.join('|');
+    const existing = dataStore.getState().chatThreads.find((t) => {
+      if (t.type !== 'group') return false;
+      const threadSig = Array.from(new Set(t.participantIds)).sort().join('|');
+      return threadSig === signature;
+    });
+    if (existing) return existing;
+
     const cleanTitle = title.trim() || 'گروه جدید';
     const created: ChatThread = {
       id: generateId('thr'),
       title: cleanTitle,
       type: 'group',
-      participantIds: Array.from(new Set(participantIds)),
+      participantIds: uniqueSorted,
       unreadCount: 0,
       lastMessageAt: formatTimeNowFa(),
     };

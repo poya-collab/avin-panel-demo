@@ -49,11 +49,15 @@ export function HrAnalyticsCharts({
 
   const femaleCount = scopedEmployees.filter((e) => e.gender === 'زن').length;
   const maleCount = scopedEmployees.filter((e) => e.gender === 'مرد').length;
-  const femalePct = Math.round((femaleCount / totalCount) * 100);
+  const genderSpecifiedTotal = Math.max(1, femaleCount + maleCount);
+  const femalePct = Math.round((femaleCount / genderSpecifiedTotal) * 100);
+  const genderUnspecified = scopedEmployees.length - (femaleCount + maleCount);
 
   const marriedCount = scopedEmployees.filter((e) => e.maritalStatus === 'متأهل').length;
   const singleCount = scopedEmployees.filter((e) => e.maritalStatus === 'مجرد').length;
-  const marriedPct = Math.round((marriedCount / totalCount) * 100);
+  const maritalSpecifiedTotal = Math.max(1, marriedCount + singleCount);
+  const marriedPct = Math.round((marriedCount / maritalSpecifiedTotal) * 100);
+  const maritalUnspecified = scopedEmployees.length - (marriedCount + singleCount);
 
   const managerIds = new Set(db.departments.map((d) => d.headEmployeeId).filter(Boolean));
   const managersCount = scopedEmployees.filter(
@@ -183,6 +187,11 @@ export function HrAnalyticsCharts({
                 مرد: {toPersianDigits(maleCount)} ({toPersianDigits(100 - femalePct)}٪)
               </span>
             </div>
+            {genderUnspecified > 0 && (
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                ثبت‌نشده: {toPersianDigits(genderUnspecified)} نفر
+              </p>
+            )}
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
@@ -210,6 +219,11 @@ export function HrAnalyticsCharts({
                 مجرد: {toPersianDigits(singleCount)} ({toPersianDigits(100 - marriedPct)}٪)
               </span>
             </div>
+            {maritalUnspecified > 0 && (
+              <p className="mt-1.5 text-[10px] text-slate-400">
+                ثبت‌نشده: {toPersianDigits(maritalUnspecified)} نفر
+              </p>
+            )}
           </div>
         </div>
 
@@ -217,7 +231,7 @@ export function HrAnalyticsCharts({
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <h4 className="mb-3 flex items-center gap-1.5 text-xs font-bold text-slate-900">
             <BarChart3 className="h-4 w-4 text-amber-600" />
-            سابقه همکاری (Tenure)
+            سابقه همکاری
           </h4>
           <div className="space-y-2.5">
             {TENURE_BRACKETS.map((t) => {

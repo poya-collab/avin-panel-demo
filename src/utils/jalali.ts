@@ -198,6 +198,18 @@ export function jalaliDaysBetween(startKey: string, endKey: string): number {
   return Math.max(1, diff + 1);
 }
 
+/** Signed days remaining from today (Asia/Tehran) to a Jalali date (`YYYY/MM/DD` or `YYYY-MM-DD`). */
+export function daysUntilJalali(dateStr: string): number | null {
+  const normalized = toEnglishDigits(dateStr).trim().replace(/\//g, '-');
+  const match = /^(14\d{2})-(\d{1,2})-(\d{1,2})$/.exec(normalized);
+  if (!match) return null;
+  const key = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  const target = jalaliKeyToDate(key);
+  const today = jalaliKeyToDate(formatJalaliKey(getTodayJalali()));
+  if (!target || !today) return null;
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
 /**
  * Computes Saturday-first weekday index (0 = Saturday ... 6 = Friday)
  * and total days in the given Jalali month using the browser's `Asia/Tehran` Persian calendar.

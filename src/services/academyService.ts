@@ -104,6 +104,7 @@ export const academyService = {
       id: generateId('sop'),
       ...parsed,
       attachments,
+      acknowledgedBy: {},
     };
     dataStore.update((db) => ({
       ...db,
@@ -139,6 +140,22 @@ export const academyService = {
     dataStore.update((db) => ({
       ...db,
       sops: db.sops.map((s) => (s.id === id ? { ...s, isPinned: !s.isPinned } : s)),
+    }));
+  },
+
+  acknowledgeSop(sopId: string, employeeId: string): void {
+    const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+    dataStore.update((db) => ({
+      ...db,
+      sops: db.sops.map((s) => {
+        if (s.id !== sopId) return s;
+        const current = s.acknowledgedBy ?? {};
+        if (current[employeeId]) return s;
+        return {
+          ...s,
+          acknowledgedBy: { ...current, [employeeId]: todayDisplay },
+        };
+      }),
     }));
   },
 

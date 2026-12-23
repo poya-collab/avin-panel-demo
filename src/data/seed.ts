@@ -90,7 +90,7 @@ export function createSeedDatabase(): PortalDatabase {
     sops: Parameters<typeof enrichSops>[0];
     candidates: Parameters<typeof enrichCandidates>[0];
   } = {
-    version: 6,
+    version: 7,
     knowledgeDocs: createSeedKnowledgeDocs(),
     attendanceRequests: createSeedAttendanceRequests(),
     attendanceSummaries: createSeedAttendanceSummaries(),
@@ -1017,7 +1017,7 @@ export function createSeedDatabase(): PortalDatabase {
         question: 'موضوع دورهمی تخصصی بعدی آکادمی اوین چه باشد؟',
         closingLabel: '۳ روز تا پایان',
         totalVotes: 64,
-        votedOptionId: null,
+        votesByUser: {},
         options: [
           { id: 'opt-1', label: 'هوش مصنوعی کاربردی در صنعت دارو', votes: 31 },
           { id: 'opt-2', label: 'مدیریت استرس و تعادل کار و زندگی', votes: 21 },
@@ -1029,7 +1029,7 @@ export function createSeedDatabase(): PortalDatabase {
         question: 'بهترین زمان برای برگزاری پیاده‌روی گروهی آخر هفته؟',
         closingLabel: '۵ روز تا پایان',
         totalVotes: 42,
-        votedOptionId: null,
+        votesByUser: {},
         options: [
           { id: 'opt-a', label: 'جمعه ساعت ۷:۳۰ صبح', votes: 25 },
           { id: 'opt-b', label: 'پنج‌شنبه ساعت ۱۶:۳۰ عصر', votes: 17 },
@@ -1044,7 +1044,7 @@ export function createSeedDatabase(): PortalDatabase {
       charityName: 'بنیاد حمایت از بیماران نیازمند',
       pointsToTomanRate: 25000,
       totalPoints: 3420,
-      myCheckInToday: false,
+      checkInsByUser: {},
       participants: [
         { employeeId: 'emp-07', points: 620, lastActivityLabel: '۴.۵ کیلومتر پیاده‌روی صبحگاهی' },
         { employeeId: 'emp-02', points: 540, lastActivityLabel: '۴ کیلومتر دویدن در پارک' },

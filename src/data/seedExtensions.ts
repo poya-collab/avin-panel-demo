@@ -212,7 +212,7 @@ export function createSeedDrugPortfolio(): DrugRecord[] {
       licenseCode: 'AVN-IRC-4144',
       dosageForm: 'کپسول',
       status: 'در حال تمدید',
-      expiryJalali: '1406/01/28',
+      expiryJalali: '1405/12/15',
     },
     {
       id: 'drg-05',

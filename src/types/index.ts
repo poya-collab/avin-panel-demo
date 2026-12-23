@@ -154,12 +154,12 @@ export interface Employee {
   bio: string;
   officialJobDescription: string;
   joinDate: string; // ISO YYYY-MM-DD
-  birthMonthDay: string; // MM-DD
+  birthMonthDay?: string; // MM-DD (optional so newly added employees stay unspecified)
   age: number;
   daysAtCompany: number;
   educationLevel: EducationLevel;
-  gender: Gender;
-  maritalStatus: MaritalStatus;
+  gender?: Gender;
+  maritalStatus?: MaritalStatus;
   skills: string[];
   languages: string[];
   officeLocation: string;
@@ -207,7 +207,7 @@ export interface PollItem {
   question: string;
   closingLabel: string;
   totalVotes: number;
-  votedOptionId: string | null;
+  votesByUser: Record<string, string>; // employeeId -> optionId
   options: PollOption[];
 }
 
@@ -232,7 +232,7 @@ export interface WellnessChallenge {
   charityName: string;
   pointsToTomanRate: number;
   totalPoints: number;
-  myCheckInToday: boolean;
+  checkInsByUser: Record<string, string>; // employeeId -> Jalali YYYY-MM-DD key
   participants: ChallengeParticipant[];
   comments: ChallengeComment[];
 }
@@ -289,6 +289,7 @@ export interface SopDocument {
   summary: string;
   fileSizeLabel: string;
   attachments: StoredFile[];
+  acknowledgedBy: Record<string, string>; // employeeId -> Jalali display date
 }
 
 export type CandidateStatus = 'accepted' | 'rejected' | 'interviewing';

@@ -187,7 +187,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
                 <span>سامانه یکپارچه هلدینگ و شرکت‌های تابعه</span>
               </div>
               <h1 className="text-2xl leading-[1.35] font-bold tracking-tight lg:text-3xl">
-                هم‌افزایی هوشمند در <span className="text-sky-300">{GROUP_BRAND.nameFa}</span>
+                همه‌چیز گروه اوین، <span className="text-sky-300">یک‌جا</span>
               </h1>
               <p className="mt-2 text-xs leading-6 text-slate-300 lg:text-sm">
                 مدیریت یکپارچه سرمایه انسانی، تردد و مرخصی، سبد دارویی، آکادمی، مستندات SOP و
@@ -200,9 +200,6 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
           <div className="relative z-10 my-6 rounded-3xl border border-white/15 bg-white/8 p-5 backdrop-blur-md lg:my-0">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-sky-100">نمای کلی هلدینگ</span>
-              <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200 ring-1 ring-emerald-400/30">
-                زیرساخت فعال
-              </span>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-2xl border border-white/10 bg-slate-950/35 p-3.5">
@@ -212,7 +209,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
                 <div className="text-lg font-bold text-white tabular-nums">
                   {formatNumberFa(companies.length)} شرکت تابعه
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-300">ساختار تک‌رکورد یکپارچه</div>
+                <div className="mt-0.5 text-[11px] text-slate-300">یک پرونده برای هر همکار</div>
               </div>
 
               <div className="rounded-2xl border border-white/10 bg-slate-950/35 p-3.5">

@@ -63,6 +63,7 @@ export function App() {
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
+  const [portfolioExpiryFilter, setPortfolioExpiryFilter] = useState<'all' | 'expiring'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -95,8 +96,12 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleOpenPortfolio = (typeFilter: DrugType | 'all' = 'all') => {
+  const handleOpenPortfolio = (
+    typeFilter: DrugType | 'all' = 'all',
+    expiryFilter: 'all' | 'expiring' = 'all',
+  ) => {
     setPortfolioTypeFilter(typeFilter);
+    setPortfolioExpiryFilter(expiryFilter);
     navigate('portfolio');
   };
 
@@ -260,12 +265,13 @@ export function App() {
         )}
         {route === 'portfolio' && (
           <PortfolioPage
-            key={`${activeCompanyId}-${portfolioTypeFilter}`}
+            key={`${activeCompanyId}-${portfolioTypeFilter}-${portfolioExpiryFilter}`}
             db={db}
             activeRole={session.role}
             permissionOverrides={currentUser.permissionOverrides}
             activeCompanyId={activeCompanyId}
             initialTypeFilter={portfolioTypeFilter}
+            initialExpiryFilter={portfolioExpiryFilter}
             onCompanyFilterChange={handleCompanyChange}
             onNotify={showToast}
           />

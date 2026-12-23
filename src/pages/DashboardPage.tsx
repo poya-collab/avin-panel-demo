@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Bell,
   Cake,
@@ -32,6 +33,7 @@ import type {
 import { getCompanyBrand } from '../data/brandConfig';
 import { calendarService } from '../services/calendarService';
 import { dashboardService } from '../services/dashboardService';
+import { getLicenseExpiryStats } from '../utils/drugExpiry';
 import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { canViewHrAnalytics } from '../utils/permissions';
 import { formatNumberFa, formatTomanFa, toPersianDigits } from '../utils/persian';
@@ -45,7 +47,7 @@ interface DashboardPageProps {
   activeRole: UserRole;
   activeCompanyId: CompanyId | 'all';
   onNavigate: (route: RouteId) => void;
-  onOpenPortfolio: (typeFilter?: DrugType | 'all') => void;
+  onOpenPortfolio: (typeFilter?: DrugType | 'all', expiryFilter?: 'all' | 'expiring') => void;
   onOpenHrDrawer: () => void;
   onOpenChatDrawer: () => void;
   onAddNewsToCalendar: (event: NewsEvent) => void;
@@ -157,6 +159,12 @@ export function DashboardPage({
   const challengePercent = Math.min(100, Math.round((db.challenge.totalPoints / 5000) * 100));
 
   const todayKey = formatJalaliKey(getTodayJalali());
+  const scopedDrugs =
+    activeCompanyId === 'all'
+      ? db.drugPortfolio
+      : db.drugPortfolio.filter((d) => d.companyId === activeCompanyId);
+  const expiryStats = getLicenseExpiryStats(scopedDrugs);
+  const hasCheckedInToday = (db.challenge.checkInsByUser ?? {})[currentUserId] === todayKey;
   const todayCalendarEvents = calendarService
     .getVisibleEvents(
       db.calendarEvents,
@@ -249,6 +257,37 @@ export function DashboardPage({
         </Badge>
       </div>
 
+      {expiryStats.totalExpiringCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onOpenPortfolio('all', 'expiring')}
+          className={`flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2 text-right text-xs transition hover:shadow-xs ${
+            expiryStats.criticalCount > 0
+              ? 'border-red-200 bg-red-50/80 text-red-900 hover:bg-red-100/70'
+              : 'border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-100/70'
+          }`}
+        >
+          <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
+            <AlertTriangle
+              className={`h-4 w-4 shrink-0 ${
+                expiryStats.criticalCount > 0 ? 'text-red-600' : 'text-amber-600'
+              }`}
+            />
+            <span className="truncate">
+              {formatNumberFa(expiryStats.totalExpiringCount)} پروانه دارویی در آستانه انقضا (
+              {expiryStats.criticalCount > 0
+                ? `${formatNumberFa(expiryStats.criticalCount)} بحرانی تا ۹۰ روز`
+                : `${formatNumberFa(expiryStats.warningCount)} هشدار تا ۱۸۰ روز`}
+              )
+            </span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold">
+            مشاهده در سبد دارویی
+            <ArrowLeft className="h-3.5 w-3.5" />
+          </span>
+        </button>
+      )}
+
       {/* Row 1b: Clickable KPI Cards (clean real data, no decorative sparklines) */}
       <section className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <button
@@ -297,7 +336,7 @@ export function DashboardPage({
             <span className="text-xs text-slate-500">سال</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] font-semibold text-emerald-700">
-            <span>{canOpenHr ? 'تحلیل منابع انسانی' : 'مخصوص مدیران'}</span>
+            <span>{canOpenHr ? 'تحلیل منابع انسانی' : 'مدیران و منابع انسانی'}</span>
             {canOpenHr && (
               <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-1" />
             )}
@@ -581,7 +620,7 @@ export function DashboardPage({
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-900"
             >
               <MessageCircle className="h-4 w-4 text-amber-300" />
-              <span>تولدشو تبریک بگو</span>
+              <span>ارسال تبریک</span>
             </button>
           </section>
         </div>
@@ -594,9 +633,7 @@ export function DashboardPage({
             <h3 className="text-base font-extrabold text-slate-900">
               مشارکت روزانه، چالش سلامتی و مسئولیت اجتماعی
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              هر فعالیت شما به امتیاز جمعی و حمایت خیریه تبدیل می‌شود
-            </p>
+            <p className="mt-0.5 text-xs text-slate-500">با هر فعالیت، به خیریه کمک کنید</p>
           </div>
           <div className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
@@ -640,17 +677,17 @@ export function DashboardPage({
                   </div>
                   <button
                     type="button"
-                    disabled={db.challenge.myCheckInToday}
+                    disabled={hasCheckedInToday}
                     onClick={() => dashboardService.checkInChallenge(currentUserId)}
                     className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-                      db.challenge.myCheckInToday
+                      hasCheckedInToday
                         ? 'cursor-default bg-emerald-100 text-emerald-800'
                         : 'bg-emerald-600 text-white shadow-sm hover:bg-emerald-700'
                     }`}
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
-                      {db.challenge.myCheckInToday
+                      {hasCheckedInToday
                         ? 'فعالیت امروز ثبت شد (+۱۰۰)'
                         : 'ثبت فعالیت امروز (+۱۰۰ امتیاز)'}
                     </span>
@@ -786,12 +823,12 @@ export function DashboardPage({
                     {poll.options.map((opt) => {
                       const percent =
                         poll.totalVotes > 0 ? Math.round((opt.votes / poll.totalVotes) * 100) : 0;
-                      const selected = poll.votedOptionId === opt.id;
+                      const selected = (poll.votesByUser ?? {})[currentUserId] === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() => dashboardService.votePoll(poll.id, opt.id)}
+                          onClick={() => dashboardService.votePoll(poll.id, opt.id, currentUserId)}
                           className={`relative w-full overflow-hidden rounded-xl border p-2.5 text-right transition ${
                             selected
                               ? 'border-blue-900 bg-white ring-1 ring-blue-900/20'

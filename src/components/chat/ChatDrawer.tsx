@@ -212,13 +212,21 @@ export function ChatDrawer({
                     <p>{msg.text}</p>
                     {msg.attachment && (
                       <div
-                        className={`mt-2 flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
+                        title="دانلود پیوست پس از اتصال ذخیره‌سازی سرور (فاز ۲) فعال می‌شود."
+                        className={`mt-2 flex flex-wrap items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px] ${
                           isMe ? 'bg-white/10 text-sky-100' : 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         <FileText className="h-3.5 w-3.5 shrink-0" />
                         <span className="truncate font-medium">{msg.attachment.fileName}</span>
                         <span className="shrink-0 opacity-75">{msg.attachment.sizeLabel}</span>
+                        <span
+                          className={`mr-auto shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
+                            isMe ? 'bg-white/15 text-amber-200' : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          دانلود در فاز ۲
+                        </span>
                       </div>
                     )}
                     <div

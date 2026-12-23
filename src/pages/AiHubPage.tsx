@@ -206,7 +206,6 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
             </button>
           )}
         </div>
-        <Badge tone="sage">امن و داخلی</Badge>
       </div>
 
       {/* Confidentiality Reminder */}
@@ -266,9 +265,9 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
                     </p>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200/80">
                   <Sparkles className="h-3 w-3" />
-                  آماده پاسخ
+                  نمونه نمایشی
                 </span>
               </div>
 

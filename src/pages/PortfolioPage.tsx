@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
 import { portfolioService } from '../services/portfolioService';
+import { getLicenseExpiryStats } from '../utils/drugExpiry';
 import { canManagePortfolio, type PermissionOverrides } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
@@ -25,6 +26,7 @@ interface PortfolioPageProps {
   permissionOverrides?: PermissionOverrides;
   activeCompanyId: CompanyId | 'all';
   initialTypeFilter?: DrugType | 'all';
+  initialExpiryFilter?: 'all' | 'expiring';
   onCompanyFilterChange: (companyId: CompanyId | 'all') => void;
   onNotify: (msg: string) => void;
 }
@@ -43,6 +45,7 @@ export function PortfolioPage({
   permissionOverrides,
   activeCompanyId,
   initialTypeFilter = 'all',
+  initialExpiryFilter = 'all',
   onCompanyFilterChange,
   onNotify,
 }: PortfolioPageProps) {
@@ -51,6 +54,7 @@ export function PortfolioPage({
   const [typeFilter, setTypeFilter] = useState<DrugType | 'all'>(initialTypeFilter);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<DrugStatus | 'all'>('all');
+  const [expiryFilter, setExpiryFilter] = useState<'all' | 'expiring'>(initialExpiryFilter);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,12 +80,15 @@ export function PortfolioPage({
     [db.drugPortfolio, activeCompanyId],
   );
 
+  const expiryStats = useMemo(() => getLicenseExpiryStats(scopedAll), [scopedAll]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return scopedAll.filter((d) => {
       if (typeFilter !== 'all' && d.drugType !== typeFilter) return false;
       if (categoryFilter !== 'all' && d.therapeuticCategory !== categoryFilter) return false;
       if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+      if (expiryFilter === 'expiring' && !expiryStats.byDrugId.has(d.id)) return false;
       if (
         q &&
         !`${d.nameFa} ${d.genericName} ${d.licenseCode} ${d.dosageForm}`.toLowerCase().includes(q)
@@ -90,7 +97,7 @@ export function PortfolioPage({
       }
       return true;
     });
-  }, [scopedAll, query, typeFilter, categoryFilter, statusFilter]);
+  }, [scopedAll, query, typeFilter, categoryFilter, statusFilter, expiryFilter, expiryStats]);
 
   const producedCount = scopedAll.filter((d) => d.drugType === 'تولیدی').length;
   const importedCount = scopedAll.filter((d) => d.drugType === 'وارداتی').length;
@@ -119,7 +126,8 @@ export function PortfolioPage({
     query.trim() !== '' ||
     typeFilter !== 'all' ||
     categoryFilter !== 'all' ||
-    statusFilter !== 'all';
+    statusFilter !== 'all' ||
+    expiryFilter !== 'all';
 
   const openAdd = () => {
     setEditingId(null);
@@ -193,6 +201,49 @@ export function PortfolioPage({
 
   return (
     <div className="space-y-4 animate-fade-up">
+      {/* License Expiry Alerts Banner (90d critical / 180d warning) */}
+      {expiryStats.totalExpiringCount > 0 && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-xs ${
+            expiryStats.criticalCount > 0
+              ? 'border-red-200 bg-red-50/80 text-red-900'
+              : 'border-amber-200 bg-amber-50/80 text-amber-900'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <AlertTriangle
+              className={`h-4 w-4 shrink-0 ${
+                expiryStats.criticalCount > 0 ? 'text-red-600' : 'text-amber-600'
+              }`}
+            />
+            <span className="font-bold">هشدار انقضای پروانه‌های دارویی:</span>
+            {expiryStats.criticalCount > 0 && (
+              <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                {formatNumberFa(expiryStats.criticalCount)} مورد بحرانی (تا ۹۰ روز)
+              </span>
+            )}
+            {expiryStats.warningCount > 0 && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                {formatNumberFa(expiryStats.warningCount)} مورد هشدار (تا ۱۸۰ روز)
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpiryFilter((prev) => (prev === 'expiring' ? 'all' : 'expiring'))}
+            className={`shrink-0 rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition ${
+              expiryFilter === 'expiring'
+                ? 'bg-slate-900 text-white'
+                : expiryStats.criticalCount > 0
+                  ? 'bg-white text-red-800 ring-1 ring-red-200 hover:bg-red-100'
+                  : 'bg-white text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
+            }`}
+          >
+            {expiryFilter === 'expiring' ? 'نمایش همه پروانه‌ها' : 'فقط پروانه‌های در شرف انقضا'}
+          </button>
+        </div>
+      )}
+
       {/* KPI strip (clicking filters the portfolio) */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <button
@@ -407,6 +458,7 @@ export function PortfolioPage({
                   setTypeFilter('all');
                   setCategoryFilter('all');
                   setStatusFilter('all');
+                  setExpiryFilter('all');
                 }}
                 className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
               >
@@ -523,6 +575,21 @@ export function PortfolioPage({
                     </span>
                     <span className="whitespace-nowrap tabular-nums">
                       انقضا: {toPersianDigits(drug.expiryJalali)}
+                      {(() => {
+                        const alert = expiryStats.byDrugId.get(drug.id);
+                        if (!alert) return null;
+                        return (
+                          <span
+                            className={`mr-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              alert.severity === 'critical'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {alert.severity === 'critical' ? 'بحرانی' : 'هشدار'}
+                          </span>
+                        );
+                      })()}
                     </span>
                   </div>
 
@@ -605,7 +672,23 @@ export function PortfolioPage({
                           {drug.licenseCode}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-slate-600 tabular-nums">
-                          {toPersianDigits(drug.expiryJalali)}
+                          <div>{toPersianDigits(drug.expiryJalali)}</div>
+                          {(() => {
+                            const alert = expiryStats.byDrugId.get(drug.id);
+                            if (!alert) return null;
+                            return (
+                              <div
+                                className={`mt-0.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  alert.severity === 'critical'
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {alert.severity === 'critical' ? 'بحرانی' : 'هشدار'} (
+                                {toPersianDigits(Math.max(0, alert.daysLeft))} روز)
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3">
                           <Badge tone={drug.status === 'فعال' ? 'sage' : 'amber'}>

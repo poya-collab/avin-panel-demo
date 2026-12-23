@@ -407,9 +407,29 @@ export function enrichCourses(
   }));
 }
 
-export function enrichSops(base: Array<Omit<SopDocument, 'attachments'>>): SopDocument[] {
-  return base.map((s) => ({
+export function enrichSops(
+  base: Array<Omit<SopDocument, 'attachments' | 'acknowledgedBy'>>,
+): SopDocument[] {
+  const sampleAckSets: Array<Record<string, string>> = [
+    {
+      'emp-01': '۲۸ آذر ۱۴۰۵',
+      'emp-02': '۲۸ آذر ۱۴۰۵',
+      'emp-03': '۲۹ آذر ۱۴۰۵',
+      'emp-06': '۳۰ آذر ۱۴۰۵',
+      'emp-07': '۱ دی ۱۴۰۵',
+    },
+    { 'emp-02': '۲۵ آذر ۱۴۰۵', 'emp-03': '۲۶ آذر ۱۴۰۵', 'emp-04': '۲۸ آذر ۱۴۰۵' },
+    { 'emp-01': '۲۲ آذر ۱۴۰۵', 'emp-06': '۲۳ آذر ۱۴۰۵' },
+    {
+      'emp-01': '۲۰ آذر ۱۴۰۵',
+      'emp-02': '۲۱ آذر ۱۴۰۵',
+      'emp-05': '۲۵ آذر ۱۴۰۵',
+      'emp-08': '۲۹ آذر ۱۴۰۵',
+    },
+  ];
+  return base.map((s, idx) => ({
     ...s,
+    acknowledgedBy: { ...(sampleAckSets[idx % sampleAckSets.length] ?? {}) },
     attachments: [
       {
         id: `satt-${s.id}`,

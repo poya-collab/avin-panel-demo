@@ -5,7 +5,9 @@ import {
   ChevronDown,
   ChevronLeft,
   Edit3,
+  GitBranch,
   Layers,
+  LayoutGrid,
   Plus,
   Search,
   Sparkles,
@@ -34,6 +36,7 @@ import {
   type EmployeeInput,
 } from '../utils/schemas';
 import { HrAnalyticsCharts } from '../components/analytics/HrAnalyticsCharts';
+import { OrgTreeView } from '../components/org/OrgTreeView';
 import { Avatar, AVATAR_STYLE_COUNT } from '../components/ui/Avatar';
 import { Badge } from '../components/ui/Badge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -80,6 +83,7 @@ export function OrgChartPage({
     activeCompanyId === 'all' ? (db.companies[0]?.id ?? 'avin-darou') : activeCompanyId,
   );
   const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'cards' | 'tree'>('cards');
   const [searchQuery, setSearchQuery] = useState('');
   const [analyticsOpen, setAnalyticsOpen] = useState(focusAnalyticsSignal > 0);
 
@@ -496,24 +500,56 @@ export function OrgChartPage({
             />
           </div>
 
-          {/* Drill-down breadcrumb */}
-          <div className="flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setFocusedDeptId(null)}
-              className={`font-semibold transition ${
-                focusedDept ? 'text-blue-900 hover:underline' : 'text-slate-900'
-              }`}
-            >
-              همه دپارتمان‌های {db.companies.find((c) => c.id === selectedCompanyId)?.nameFa}
-            </button>
-            {focusedDept && (
-              <>
-                <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
-                <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-bold text-blue-900">
-                  {focusedDept.name}
-                </span>
-              </>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* View Mode Toggle: Card Grid vs Tree View */}
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>نمای کارتی</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('tree')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  viewMode === 'tree'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                <span>نمای درختی</span>
+              </button>
+            </div>
+
+            {/* Drill-down breadcrumb */}
+            {viewMode === 'cards' && (
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setFocusedDeptId(null)}
+                  className={`font-semibold transition ${
+                    focusedDept ? 'text-blue-900 hover:underline' : 'text-slate-900'
+                  }`}
+                >
+                  همه دپارتمان‌های {db.companies.find((c) => c.id === selectedCompanyId)?.nameFa}
+                </button>
+                {focusedDept && (
+                  <>
+                    <ChevronLeft className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-bold text-blue-900">
+                      {focusedDept.name}
+                    </span>
+                  </>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -621,8 +657,15 @@ export function OrgChartPage({
         </div>
       )}
 
-      {/* Department Grid / Tree */}
-      {visibleDepartments.length === 0 ? (
+      {/* Department Grid / Hierarchical Tree View */}
+      {viewMode === 'tree' ? (
+        <OrgTreeView
+          employees={db.employees}
+          companies={db.companies}
+          activeCompanyId={selectedCompanyId}
+          onOpenEmployeeProfile={onOpenEmployeeProfile}
+        />
+      ) : visibleDepartments.length === 0 ? (
         <EmptyState
           title="دپارتمانی یافت نشد"
           description="عبارت جستجو را تغییر دهید یا از دکمه افزودن دپارتمان استفاده کنید."
@@ -1116,9 +1159,7 @@ export function OrgChartPage({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                نقش کاربری (RBAC)
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">سطح دسترسی</label>
               <select
                 value={empForm.systemRole}
                 onChange={(e) => setEmpForm({ ...empForm, systemRole: e.target.value as UserRole })}

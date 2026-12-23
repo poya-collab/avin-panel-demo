@@ -436,11 +436,13 @@ export function AppShell({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="ناوبری پایین موبایل"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 px-1.5 py-1.5 backdrop-blur-md lg:hidden"
       >
-        <div className="grid grid-cols-5 gap-1">
+        <div className="grid grid-cols-6 gap-0.5">
           {NAV_ITEMS.filter((i) =>
-            ['dashboard', 'portfolio', 'org-chart', 'academy', 'messages'].includes(i.id),
+            ['dashboard', 'portfolio', 'org-chart', 'academy', 'attendance', 'messages'].includes(
+              i.id,
+            ),
           ).map((item) => {
             const Icon = item.icon;
             const active = currentRoute === item.id;
@@ -454,9 +456,9 @@ export function AppShell({
                 }`}
               >
                 <Icon className="mb-0.5 h-4 w-4" />
-                <span>{item.shortLabel}</span>
+                <span className="truncate">{item.shortLabel}</span>
                 {item.id === 'messages' && unreadChatCount > 0 && (
-                  <span className="absolute top-1 left-3 h-2 w-2 rounded-full bg-amber-500" />
+                  <span className="absolute top-1 left-2 h-2 w-2 rounded-full bg-amber-500" />
                 )}
               </button>
             );

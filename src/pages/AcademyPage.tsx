@@ -129,6 +129,8 @@ export function AcademyPage({
   const canManage = hasPermission(activeRole, 'academy:manage', permissionOverrides);
   const canViewResumes = canAccessResumeBank(activeRole, permissionOverrides);
   const canViewRestricted = canViewRestrictedCourses(activeRole, permissionOverrides);
+  const canViewCompliance =
+    activeRole === 'admin' || activeRole === 'hr' || activeRole === 'manager';
   const [deleteCourseTarget, setDeleteCourseTarget] = useState<Course | null>(null);
   const [deleteSopTarget, setDeleteSopTarget] = useState<SopDocument | null>(null);
 
@@ -608,7 +610,7 @@ export function AcademyPage({
               }`}
             >
               <Lock className="h-2.5 w-2.5" />
-              مخصوص مدیران
+              مدیران و منابع انسانی
             </span>
           </button>
         </div>
@@ -850,98 +852,134 @@ export function AcademyPage({
 
           {/* Mobile Stacked Cards (< md) so codes/versions never wrap awkwardly */}
           <div className="space-y-3 md:hidden">
-            {filteredSops.map((sop) => (
-              <article
-                key={sop.id}
-                className={`rounded-2xl border p-4 shadow-xs ${
-                  sop.isPinned ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {sop.isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
-                    <span className="whitespace-nowrap rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-900">
-                      {sop.code}
-                    </span>
-                    <span className="whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800">
-                      {sop.version}
-                    </span>
+            {filteredSops.map((sop) => {
+              const ackMap = sop.acknowledgedBy ?? {};
+              const isAcked = Boolean(ackMap[currentUserId]);
+              const ackCount = Object.keys(ackMap).length;
+              const compliancePct = Math.min(
+                100,
+                Math.round((ackCount / Math.max(1, db.employees.length)) * 100),
+              );
+              return (
+                <article
+                  key={sop.id}
+                  className={`rounded-2xl border p-4 shadow-xs ${
+                    sop.isPinned ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {sop.isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
+                      <span className="whitespace-nowrap rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-900">
+                        {sop.code}
+                      </span>
+                      <span className="whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+                        {sop.version}
+                      </span>
+                    </div>
+                    <Badge
+                      tone={
+                        sop.status === 'مصوب'
+                          ? 'sage'
+                          : sop.status === 'در حال بازنگری'
+                            ? 'amber'
+                            : 'slate'
+                      }
+                    >
+                      {sop.status}
+                    </Badge>
                   </div>
-                  <Badge
-                    tone={
-                      sop.status === 'مصوب'
-                        ? 'sage'
-                        : sop.status === 'در حال بازنگری'
-                          ? 'amber'
-                          : 'slate'
-                    }
-                  >
-                    {sop.status}
-                  </Badge>
-                </div>
 
-                <h4 className="mt-2.5 text-sm font-bold text-slate-900">{sop.title}</h4>
-                <p className="mt-1 text-xs leading-5 text-slate-600">{sop.summary}</p>
+                  <h4 className="mt-2.5 text-sm font-bold text-slate-900">{sop.title}</h4>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">{sop.summary}</p>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-                  <span>
-                    {sop.ownerDepartment} • {sop.ownerName}
-                  </span>
-                  <span className="whitespace-nowrap tabular-nums">{sop.approvalDate}</span>
-                </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
+                    <span>
+                      {sop.ownerDepartment} • {sop.ownerName}
+                    </span>
+                    <span className="whitespace-nowrap tabular-nums">{sop.approvalDate}</span>
+                  </div>
 
-                {sop.attachments.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {sop.attachments.map((file) => (
+                  {sop.attachments.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {sop.attachments.map((file) => (
+                        <button
+                          key={file.id}
+                          type="button"
+                          onClick={() => {
+                            if (!fileStorageService.downloadFile(file)) {
+                              onNotify(
+                                'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
+                        >
+                          <Download className="h-3 w-3" />
+                          <span className="max-w-[160px] truncate">{file.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                    {isAcked ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        مطالعه شد ({ackMap[currentUserId]})
+                      </span>
+                    ) : (
                       <button
-                        key={file.id}
                         type="button"
                         onClick={() => {
-                          if (!fileStorageService.downloadFile(file)) {
-                            onNotify(
-                              'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
-                            );
-                          }
+                          academyService.acknowledgeSop(sop.id, currentUserId);
+                          onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
+                        className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-900"
                       >
-                        <Download className="h-3 w-3" />
-                        <span className="max-w-[160px] truncate">{file.name}</span>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        مطالعه کردم
                       </button>
-                    ))}
+                    )}
+                    {canViewCompliance && (
+                      <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                        انطباق مطالعه: {toPersianDigits(compliancePct)}٪ (
+                        {toPersianDigits(ackCount)} از {toPersianDigits(db.employees.length)})
+                      </span>
+                    )}
                   </div>
-                )}
 
-                {canManage && (
-                  <div className="mt-2.5 flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => academyService.toggleSopPinned(sop.id)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-50 hover:text-amber-700"
-                      aria-label="پین کردن مدرک"
-                    >
-                      <Pin className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditSop(sop)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
-                      aria-label="ویرایش مدرک"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteSopTarget(sop)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
-                      aria-label="حذف مدرک"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))}
+                  {canManage && (
+                    <div className="mt-2.5 flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => academyService.toggleSopPinned(sop.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-50 hover:text-amber-700"
+                        aria-label="پین کردن مدرک"
+                      >
+                        <Pin className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditSop(sop)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                        aria-label="ویرایش مدرک"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteSopTarget(sop)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
+                        aria-label="حذف مدرک"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
 
           {/* Desktop Table (>= md) */}
@@ -956,111 +994,158 @@ export function AcademyPage({
                     <th className="whitespace-nowrap px-4 py-3.5 font-bold">واحد مالک</th>
                     <th className="whitespace-nowrap px-4 py-3.5 font-bold">تاریخ تصویب</th>
                     <th className="whitespace-nowrap px-4 py-3.5 font-bold">وضعیت</th>
+                    <th className="whitespace-nowrap px-4 py-3.5 font-bold">تأیید مطالعه</th>
                     {canManage && (
                       <th className="whitespace-nowrap px-4 py-3.5 font-bold">عملیات</th>
                     )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredSops.map((sop) => (
-                    <tr
-                      key={sop.id}
-                      className={`transition hover:bg-sky-50/40 ${sop.isPinned ? 'bg-amber-50/40' : ''}`}
-                    >
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] font-semibold text-blue-900">
-                        <div className="flex items-center gap-1.5">
-                          {sop.isPinned && <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
-                          <span>{sop.code}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-slate-900">{sop.title}</span>
-                          {sop.isPinned && <Badge tone="amber">پراستفاده</Badge>}
-                        </div>
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
-                          {sop.summary}
-                        </p>
-                        {sop.attachments.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            {sop.attachments.map((file) => (
-                              <button
-                                key={file.id}
-                                type="button"
-                                onClick={() => {
-                                  if (!fileStorageService.downloadFile(file)) {
-                                    onNotify(
-                                      'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
-                                    );
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
-                              >
-                                <Download className="h-3 w-3" />
-                                <span className="max-w-[160px] truncate">{file.name}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
-                        <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-800">
-                          {sop.version}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
-                        <div>{sop.ownerDepartment}</div>
-                        <div className="text-[10px] text-slate-400">{sop.ownerName}</div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
-                        {sop.approvalDate}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge
-                          tone={
-                            sop.status === 'مصوب'
-                              ? 'sage'
-                              : sop.status === 'در حال بازنگری'
-                                ? 'amber'
-                                : 'slate'
-                          }
-                        >
-                          {sop.status}
-                        </Badge>
-                      </td>
-                      {canManage && (
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => academyService.toggleSopPinned(sop.id)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-50 hover:text-amber-700"
-                              title="پین / برداشتن پین"
-                              aria-label="پین کردن مدرک"
-                            >
-                              <Pin className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openEditSop(sop)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
-                              aria-label="ویرایش مدرک"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteSopTarget(sop)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
-                              aria-label="حذف مدرک"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                  {filteredSops.map((sop) => {
+                    const ackMap = sop.acknowledgedBy ?? {};
+                    const isAcked = Boolean(ackMap[currentUserId]);
+                    const ackCount = Object.keys(ackMap).length;
+                    const compliancePct = Math.min(
+                      100,
+                      Math.round((ackCount / Math.max(1, db.employees.length)) * 100),
+                    );
+                    return (
+                      <tr
+                        key={sop.id}
+                        className={`transition hover:bg-sky-50/40 ${sop.isPinned ? 'bg-amber-50/40' : ''}`}
+                      >
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] font-semibold text-blue-900">
+                          <div className="flex items-center gap-1.5">
+                            {sop.isPinned && (
+                              <Pin className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                            )}
+                            <span>{sop.code}</span>
                           </div>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-900">{sop.title}</span>
+                            {sop.isPinned && <Badge tone="amber">پراستفاده</Badge>}
+                          </div>
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                            {sop.summary}
+                          </p>
+                          {sop.attachments.length > 0 && (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {sop.attachments.map((file) => (
+                                <button
+                                  key={file.id}
+                                  type="button"
+                                  onClick={() => {
+                                    if (!fileStorageService.downloadFile(file)) {
+                                      onNotify(
+                                        'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
+                                      );
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  <span className="max-w-[160px] truncate">{file.name}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold text-slate-800">
+                            {sop.version}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-700">
+                          <div>{sop.ownerDepartment}</div>
+                          <div className="text-[10px] text-slate-400">{sop.ownerName}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 tabular-nums">
+                          {sop.approvalDate}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge
+                            tone={
+                              sop.status === 'مصوب'
+                                ? 'sage'
+                                : sop.status === 'در حال بازنگری'
+                                  ? 'amber'
+                                  : 'slate'
+                            }
+                          >
+                            {sop.status}
+                          </Badge>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <div className="flex flex-col items-start gap-1">
+                            {isAcked ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                <CheckCircle2 className="h-3 w-3" />
+                                مطالعه شد
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  academyService.acknowledgeSop(sop.id, currentUserId);
+                                  onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-blue-900"
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                مطالعه کردم
+                              </button>
+                            )}
+                            {canViewCompliance && (
+                              <div className="flex items-center gap-1.5 text-[10px] text-slate-500 tabular-nums">
+                                <div className="h-1.5 w-12 overflow-hidden rounded-full bg-slate-200">
+                                  <div
+                                    className="h-full rounded-full bg-emerald-600"
+                                    style={{ width: `${compliancePct}%` }}
+                                  />
+                                </div>
+                                <span className="font-semibold text-slate-700">
+                                  {toPersianDigits(compliancePct)}٪
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                        {canManage && (
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => academyService.toggleSopPinned(sop.id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-amber-50 hover:text-amber-700"
+                                title="پین / برداشتن پین"
+                                aria-label="پین کردن مدرک"
+                              >
+                                <Pin className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditSop(sop)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                                aria-label="ویرایش مدرک"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteSopTarget(sop)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
+                                aria-label="حذف مدرک"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1342,7 +1427,7 @@ export function AcademyPage({
                   <span>
                     {liveSelectedCourse.completedByUserIds.includes(currentUserId)
                       ? 'دیده شده / تکمیل‌شده'
-                      : 'علامت‌گذاری به‌عنوان دیده شده'}
+                      : 'این دوره را دیدم'}
                   </span>
                 </button>
               </div>

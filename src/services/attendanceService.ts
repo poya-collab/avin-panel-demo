@@ -5,8 +5,17 @@ import type {
   Employee,
   UserRole,
 } from '../types';
-import { formatJalaliDisplay, formatJalaliKey, getTodayJalali } from '../utils/jalali';
-import { canConfigureAttendance, canReviewAttendance } from '../utils/permissions';
+import {
+  formatJalaliDisplay,
+  formatJalaliKey,
+  getTodayJalali,
+  jalaliDaysBetween,
+} from '../utils/jalali';
+import {
+  canConfigureAttendance,
+  canReviewAttendance,
+  type PermissionOverrides,
+} from '../utils/permissions';
 import { generateId } from '../utils/persian';
 import {
   attendanceIntegrationSchema,
@@ -56,16 +65,35 @@ export const attendanceService = {
     nextStatus: Exclude<AttendanceRequestStatus, 'pending'>,
     reviewerName: string,
     activeRole: UserRole,
+    reviewerId?: string,
+    overrides?: PermissionOverrides,
   ): void {
-    if (!canReviewAttendance(activeRole)) {
-      throw new Error('فقط مدیران و منابع انسانی مجاز به تایید یا رد درخواست‌ها هستند.');
+    if (!canReviewAttendance(activeRole, overrides)) {
+      throw new Error('فقط مدیران و منابع انسانی مجاز به تأیید یا رد درخواست‌ها هستند.');
     }
     const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
+    const dbSnapshot = dataStore.getState();
+    const targetCheck = dbSnapshot.attendanceRequests.find((r) => r.id === id);
+    if (!targetCheck) return;
+    if (reviewerId && targetCheck.employeeId === reviewerId) {
+      throw new Error('تأیید یا رد درخواست مرخصی توسط خود متقاضی مجاز نیست.');
+    }
+
     dataStore.update((db) => {
       const target = db.attendanceRequests.find((r) => r.id === id);
       if (!target) return db;
-      const shouldDeductLeave =
-        target.status !== 'approved' && nextStatus === 'approved' && target.type === 'مرخصی روزانه';
+      const daysCount =
+        target.type === 'مرخصی روزانه'
+          ? jalaliDaysBetween(target.startDateJalali, target.endDateJalali)
+          : 0;
+      const leaveDelta =
+        target.type !== 'مرخصی روزانه'
+          ? 0
+          : target.status !== 'approved' && nextStatus === 'approved'
+            ? -daysCount
+            : target.status === 'approved' && nextStatus !== 'approved'
+              ? daysCount
+              : 0;
       return {
         ...db,
         attendanceRequests: db.attendanceRequests.map((r) =>
@@ -78,28 +106,46 @@ export const attendanceService = {
               }
             : r,
         ),
-        employees: shouldDeductLeave
-          ? db.employees.map((e) =>
-              e.id === target.employeeId
-                ? { ...e, leaveBalanceDays: Math.max(0, e.leaveBalanceDays - 1) }
-                : e,
-            )
-          : db.employees,
+        employees:
+          leaveDelta !== 0
+            ? db.employees.map((e) =>
+                e.id === target.employeeId
+                  ? { ...e, leaveBalanceDays: Math.max(0, e.leaveBalanceDays + leaveDelta) }
+                  : e,
+              )
+            : db.employees,
       };
     });
   },
 
-  deleteRequest(id: string, currentUserId: string, activeRole: UserRole): void {
+  deleteRequest(
+    id: string,
+    currentUserId: string,
+    activeRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): void {
     const db = dataStore.getState();
     const target = db.attendanceRequests.find((r) => r.id === id);
     if (!target) return;
     const isOwnPending = target.employeeId === currentUserId && target.status === 'pending';
-    if (!isOwnPending && !canReviewAttendance(activeRole)) {
+    if (!isOwnPending && !canReviewAttendance(activeRole, overrides)) {
       throw new Error('شما مجوز حذف این درخواست را ندارید.');
     }
+    const restoreDays =
+      target.status === 'approved' && target.type === 'مرخصی روزانه'
+        ? jalaliDaysBetween(target.startDateJalali, target.endDateJalali)
+        : 0;
     dataStore.update((current) => ({
       ...current,
       attendanceRequests: current.attendanceRequests.filter((r) => r.id !== id),
+      employees:
+        restoreDays > 0
+          ? current.employees.map((e) =>
+              e.id === target.employeeId
+                ? { ...e, leaveBalanceDays: e.leaveBalanceDays + restoreDays }
+                : e,
+            )
+          : current.employees,
     }));
   },
 

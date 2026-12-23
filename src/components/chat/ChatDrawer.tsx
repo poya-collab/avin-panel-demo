@@ -66,6 +66,12 @@ export function ChatDrawer({
   }, [isOpen, activeThreadId]);
 
   useEffect(() => {
+    setDraft(initialDraftText ?? '');
+    setPendingAttachment(null);
+    setChatError('');
+  }, [activeThreadId, initialDraftText]);
+
+  useEffect(() => {
     if (!isOpen) return;
     return lockBodyScroll();
   }, [isOpen]);
@@ -152,7 +158,9 @@ export function ChatDrawer({
                 }`}
               >
                 {thr.type === 'group' && <Users className="h-3 w-3 shrink-0" />}
-                <span className="truncate">{thr.title}</span>
+                <span className="truncate">
+                  {chatService.getThreadDisplayTitle(thr, currentUserId, employees)}
+                </span>
               </button>
             );
           })}

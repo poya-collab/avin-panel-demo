@@ -68,6 +68,34 @@ export const authService = {
     return next;
   },
 
+  requestPasswordReset(identifier: string): { ok: boolean; message: string } {
+    const db = dataStore.getState();
+    const normalized = toEnglishDigits(identifier).trim().toLowerCase();
+    const handleCandidate = normalized.replace(/^@+/, '');
+    const phoneCandidate = normalizePhoneDigits(identifier);
+    const isPhoneQuery = /^\+?\d{6,15}$/.test(phoneCandidate);
+
+    const matched = db.employees.find((e) => {
+      if (e.email.toLowerCase() === normalized) return true;
+      if (e.handle.toLowerCase() === handleCandidate) return true;
+      if (isPhoneQuery) {
+        if (e.mobilePhone && normalizePhoneDigits(e.mobilePhone) === phoneCandidate) return true;
+        if (e.directPhone && normalizePhoneDigits(e.directPhone) === phoneCandidate) return true;
+      }
+      return false;
+    });
+    if (!matched) {
+      return {
+        ok: false,
+        message: 'حسابی با این نام کاربری، ایمیل یا شماره تلفن یافت نشد.',
+      };
+    }
+    return {
+      ok: true,
+      message: `درخواست بازیابی رمز عبور برای «${matched.fullName}» ثبت شد.`,
+    };
+  },
+
   logout(): void {
     removeStorage(SESSION_KEY);
   },

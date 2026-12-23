@@ -42,11 +42,13 @@ import { Modal } from '../components/ui/Modal';
 
 interface OrgChartPageProps {
   db: PortalDatabase;
+  currentUserId: string;
   activeRole: UserRole;
   activeCompanyId: CompanyId | 'all';
   focusAnalyticsSignal?: number;
   onCompanyChange: (companyId: CompanyId | 'all') => void;
   onOpenCreateCompany: () => void;
+  onOpenPermissions?: () => void;
   onOpenEmployeeProfile: (employeeId: string) => void;
   onNotify: (msg: string) => void;
 }
@@ -61,11 +63,13 @@ const DEPT_TONE_RING: Record<Department['colorTone'], string> = {
 
 export function OrgChartPage({
   db,
+  currentUserId,
   activeRole,
   activeCompanyId,
   focusAnalyticsSignal = 0,
   onCompanyChange,
   onOpenCreateCompany,
+  onOpenPermissions,
   onOpenEmployeeProfile,
   onNotify,
 }: OrgChartPageProps) {
@@ -116,6 +120,7 @@ export function OrgChartPage({
     emp: Employee;
     dept: Department;
   } | null>(null);
+  const [deleteEmpTarget, setDeleteEmpTarget] = useState<string | null>(null);
 
   // Employee CRUD modal state
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -443,7 +448,16 @@ export function OrgChartPage({
                 className="inline-flex items-center gap-1.5 rounded-2xl border border-dashed border-blue-300 bg-sky-50/70 px-3.5 py-2 text-xs font-bold text-blue-900 transition hover:bg-sky-100"
               >
                 <Building2 className="h-4 w-4" />
-                <span>+ شرکت جدید</span>
+                <span>شرکت جدید</span>
+              </button>
+            )}
+            {activeRole === 'admin' && onOpenPermissions && (
+              <button
+                type="button"
+                onClick={onOpenPermissions}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-800 transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-900"
+              >
+                <span>مدیریت دسترسی‌ها</span>
               </button>
             )}
           </div>
@@ -1200,7 +1214,7 @@ export function OrgChartPage({
 
                     <div className="sm:col-span-4">
                       <label className="mb-1 block text-[10px] font-semibold text-slate-500">
-                        دپارتمان / واحد سازمانی *
+                        واحد *
                       </label>
                       <select
                         required
@@ -1296,10 +1310,7 @@ export function OrgChartPage({
             {editingEmpId ? (
               <button
                 type="button"
-                onClick={() => {
-                  orgService.deleteEmployee(editingEmpId);
-                  setEmpModalOpen(false);
-                }}
+                onClick={() => setDeleteEmpTarget(editingEmpId)}
                 className="rounded-xl bg-orange-50 px-4 py-2 text-xs font-bold text-orange-700 hover:bg-orange-100"
               >
                 حذف عضو از گروه
@@ -1342,6 +1353,26 @@ export function OrgChartPage({
         confirmLabel="حذف از واحد"
         onCancel={() => setRemoveMemberTarget(null)}
         onConfirm={confirmRemoveFromDept}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteEmpTarget)}
+        title="حذف عضو از گروه"
+        message={`آیا از حذف کامل «${db.employees.find((e) => e.id === deleteEmpTarget)?.fullName ?? ''}» از سامانه مطمئن هستید؟`}
+        confirmLabel="حذف همکار"
+        onCancel={() => setDeleteEmpTarget(null)}
+        onConfirm={() => {
+          if (!deleteEmpTarget) return;
+          try {
+            orgService.deleteEmployee(deleteEmpTarget, currentUserId);
+            setEmpModalOpen(false);
+            onNotify('همکار از گروه حذف شد.');
+          } catch (err) {
+            setEmpError(err instanceof Error ? err.message : 'امکان حذف این همکار وجود ندارد.');
+            onNotify(err instanceof Error ? err.message : 'امکان حذف این همکار وجود ندارد.');
+          }
+          setDeleteEmpTarget(null);
+        }}
       />
     </div>
   );

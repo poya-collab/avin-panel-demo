@@ -32,6 +32,12 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
     }
   }, [activeThread?.id]);
 
+  useEffect(() => {
+    setDraft('');
+    setPendingAttachment(null);
+    setChatError('');
+  }, [activeThreadId]);
+
   const handleSend = () => {
     if (!activeThread) return;
     if (!draft.trim() && !pendingAttachment) return;
@@ -126,7 +132,9 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-bold text-slate-900">{thr.title}</span>
+                    <span className="truncate text-xs font-bold text-slate-900">
+                      {chatService.getThreadDisplayTitle(thr, currentUserId, db.employees)}
+                    </span>
                     <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">
                       {thr.lastMessageAt}
                     </span>
@@ -168,7 +176,9 @@ export function MessagesPage({ db, currentUserId }: MessagesPageProps) {
               <ArrowRight className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <h3 className="truncate text-sm font-bold text-slate-900">{activeThread?.title}</h3>
+              <h3 className="truncate text-sm font-bold text-slate-900">
+                {chatService.getThreadDisplayTitle(activeThread, currentUserId, db.employees)}
+              </h3>
               <p className="text-[11px] text-slate-500 tabular-nums">
                 {activeThread?.type === 'group'
                   ? `${toPersianDigits(activeThread.participantIds.length)} عضو فعال`

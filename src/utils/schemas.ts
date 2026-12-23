@@ -339,6 +339,11 @@ export const calendarEventSchema = z.object({
   scope: z.enum(['holding', 'company', 'department', 'personal']),
   companyId: z.union([companyIdSchema, z.literal('group')]),
   departmentName: z.string().trim().max(80).optional(),
+  recurrence: z.enum(['none', 'daily', 'weekly', 'monthly']).optional(),
+  reminder: z.enum(['none', '15m', '1h', '1d']).optional(),
+  invitedEmployeeIds: z.array(z.string()).optional(),
+  onlineMeetingUrl: optionalSafeUrl,
+  isInterview: z.boolean().optional(),
 });
 
 export const drugRecordSchema = z.object({
@@ -420,6 +425,10 @@ export const attendanceIntegrationSchema = z.object({
     }),
   apiKey: z.string().trim().max(240),
   enabled: z.boolean(),
+});
+
+export const forgotPasswordSchema = z.object({
+  identifier: z.string().trim().min(3, 'نام کاربری، ایمیل یا شماره تلفن را وارد کنید').max(120),
 });
 
 export const loginSchema = z.object({

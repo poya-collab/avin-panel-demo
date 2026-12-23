@@ -16,7 +16,11 @@ import type { PortalDatabase, UserRole } from '../types';
 import { academyService } from '../services/academyService';
 import { orgService } from '../services/orgService';
 import { portfolioService } from '../services/portfolioService';
-import { canAccessDataImport, canAccessResumeBank } from '../utils/permissions';
+import {
+  canAccessDataImport,
+  canAccessResumeBank,
+  type PermissionOverrides,
+} from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import {
   candidateImportSchema,
@@ -29,6 +33,7 @@ import { Badge } from '../components/ui/Badge';
 interface ImportCenterPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
+  permissionOverrides?: PermissionOverrides;
   actorName: string;
   onNotify: (msg: string) => void;
 }
@@ -255,9 +260,15 @@ const TARGET_MODULES: Array<{
   },
 ];
 
-export function ImportCenterPage({ db, activeRole, actorName, onNotify }: ImportCenterPageProps) {
-  const canImport = canAccessDataImport(activeRole);
-  const canExportResumes = canAccessResumeBank(activeRole);
+export function ImportCenterPage({
+  db,
+  activeRole,
+  permissionOverrides,
+  actorName,
+  onNotify,
+}: ImportCenterPageProps) {
+  const canImport = canAccessDataImport(activeRole, permissionOverrides);
+  const canExportResumes = canAccessResumeBank(activeRole, permissionOverrides);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [target, setTarget] = useState<ImportTarget>('employees');
   const [fileName, setFileName] = useState('');
@@ -424,6 +435,7 @@ export function ImportCenterPage({ db, activeRole, actorName, onNotify }: Import
           portfolioService.addDrug(
             row.data as Parameters<typeof portfolioService.addDrug>[0],
             activeRole,
+            permissionOverrides,
           );
         } else if (target === 'departments') {
           orgService.addDepartment(row.data as Parameters<typeof orgService.addDepartment>[0]);

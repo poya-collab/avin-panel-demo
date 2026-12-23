@@ -161,7 +161,14 @@ export const academyService = {
               ...cand,
               status: parsed.status,
               interviewNotes: parsed.interviewNotes,
-              rating: parsed.rating,
+              // Preserve auto-computed multi-interviewer average when independent evaluations exist
+              rating:
+                cand.evaluations.length > 0
+                  ? Math.round(
+                      cand.evaluations.reduce((sum, item) => sum + item.score, 0) /
+                        cand.evaluations.length,
+                    )
+                  : parsed.rating,
               tags: parsed.tags,
               statusHistory: [
                 ...cand.statusHistory,

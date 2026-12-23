@@ -16,7 +16,7 @@ export function ConfirmDialog({
   isOpen,
   title,
   message,
-  confirmLabel = 'تایید و ادامه',
+  confirmLabel = 'تأیید و ادامه',
   cancelLabel = 'انصراف',
   tone = 'danger',
   onConfirm,

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Bot,
   Briefcase,
@@ -17,7 +17,8 @@ import {
 import { AI_ASSISTANTS } from '../data/seed';
 import { aiConfigService, AI_PROVIDER_DEFAULTS } from '../services/aiConfigService';
 import type { AiAssistant, AiMessage, AiProvider, PortalDatabase, UserRole } from '../types';
-import { canConfigureAiHub } from '../utils/permissions';
+import { formatIsoToJalaliDisplay } from '../utils/jalali';
+import { canConfigureAiHub, type PermissionOverrides } from '../utils/permissions';
 import { formatTimeNowFa, generateId } from '../utils/persian';
 import { Badge } from '../components/ui/Badge';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
@@ -25,6 +26,7 @@ import { FileUploadZone } from '../components/ui/FileUploadZone';
 interface AiHubPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
+  permissionOverrides?: PermissionOverrides;
   onNotify: (msg: string) => void;
 }
 
@@ -44,11 +46,17 @@ const TONE_ICON_STYLES = {
   amber: 'bg-amber-600 text-amber-50',
 };
 
-export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
-  const canConfig = canConfigureAiHub(activeRole);
+export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiHubPageProps) {
+  const canConfig = canConfigureAiHub(activeRole, permissionOverrides);
   const [hubTab, setHubTab] = useState<'assistants' | 'settings'>('assistants');
   const [selectedId, setSelectedId] = useState(AI_ASSISTANTS[0].id);
   const [draft, setDraft] = useState('');
+
+  useEffect(() => {
+    if (hubTab === 'settings' && !canConfig) {
+      setHubTab('assistants');
+    }
+  }, [hubTab, canConfig]);
 
   // API config state (stored strictly in sessionStorage)
   const initialConfig = aiConfigService.getConfig();
@@ -65,7 +73,7 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
       {
         id: 'ai-init-1',
         sender: 'assistant',
-        text: 'سلام! من دستیار تخصصی بازرگانی و فروش گروه دارویی اوین هستم. چطور می‌توانم در گزارش‌نویسی یا مکاتبات تجاری کمکتان کنم؟',
+        text: 'پاسخ شبیه‌سازی‌شده (پیش‌نمایش): من دستیار تخصصی بازرگانی و فروش گروه دارویی اوین هستم. چطور می‌توانم در گزارش‌نویسی یا مکاتبات تجاری کمکتان کنم؟',
         timestamp: 'امروز',
       },
     ],
@@ -73,7 +81,7 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
       {
         id: 'ai-init-2',
         sender: 'assistant',
-        text: 'سلام! من دستیار رگولاتوری و تضمین کیفیت (QA) هستم. برای تدوین پیش‌نویس SOP یا مرور چک‌لیست‌های GMP/GDP در خدمت شما هستم.',
+        text: 'پاسخ شبیه‌سازی‌شده (پیش‌نمایش): من دستیار رگولاتوری و تضمین کیفیت (QA) هستم. برای تدوین پیش‌نویس SOP یا مرور چک‌لیست‌های GMP/GDP در خدمت شما هستم.',
         timestamp: 'امروز',
       },
     ],
@@ -81,7 +89,7 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
       {
         id: 'ai-init-3',
         sender: 'assistant',
-        text: 'سلام! من دستیار منابع انسانی و اداری هستم. در طراحی شرح شغل، سؤالات مصاحبه و برنامه آنبوردینگ می‌توانید روی من حساب کنید.',
+        text: 'پاسخ شبیه‌سازی‌شده (پیش‌نمایش): من دستیار منابع انسانی و اداری هستم. در طراحی شرح شغل، سؤالات مصاحبه و برنامه آنبوردینگ می‌توانید روی من حساب کنید.',
         timestamp: 'امروز',
       },
     ],
@@ -131,6 +139,7 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
       const saved = aiConfigService.saveConfig(
         { provider, endpointUrl, modelName, apiKey },
         activeRole,
+        permissionOverrides,
       );
       setLastTestedAt(saved.lastTestedAt);
       setLastTestOk(saved.lastTestOk);
@@ -148,12 +157,13 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
       const tested = aiConfigService.testConnection(
         { provider, endpointUrl, modelName, apiKey },
         activeRole,
+        permissionOverrides,
       );
       setLastTestedAt(tested.lastTestedAt);
       setLastTestOk(tested.lastTestOk);
       setConfigMsg({
         type: 'ok',
-        text: `تست اتصال با ${AI_PROVIDER_DEFAULTS[provider].label} موفق بود.`,
+        text: `تست شبیه‌سازی‌شده اتصال با ${AI_PROVIDER_DEFAULTS[provider].label} انجام شد (پیش‌نمایش — اتصال واقعی سرور در فاز ۲).`,
       });
     } catch (err) {
       setLastTestOk(false);
@@ -479,7 +489,12 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
               compact
               files={[]}
               onAddFile={(file) => {
-                aiConfigService.addKnowledgeDoc(file, [AI_ASSISTANTS[0].id], activeRole);
+                aiConfigService.addKnowledgeDoc(
+                  file,
+                  [AI_ASSISTANTS[0].id],
+                  activeRole,
+                  permissionOverrides,
+                );
                 onNotify(`سند «${file.name}» در صف پردازش پایگاه دانش قرار گرفت.`);
               }}
             />
@@ -497,8 +512,9 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
                         <div className="truncate text-xs font-bold text-slate-900">
                           {doc.fileName}
                         </div>
-                        <div className="text-[10px] text-slate-500 tabular-nums">
-                          {doc.fileType} • {doc.sizeLabel} • {doc.uploadDate}
+                        <div className="text-[10px] text-slate-500">
+                          {doc.fileType} • {doc.sizeLabel} •{' '}
+                          {formatIsoToJalaliDisplay(doc.uploadDate)}
                         </div>
                       </div>
                     </div>
@@ -506,7 +522,13 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
                       <Badge tone={doc.status === 'آماده' ? 'sage' : 'amber'}>{doc.status}</Badge>
                       <button
                         type="button"
-                        onClick={() => aiConfigService.deleteKnowledgeDoc(doc.id, activeRole)}
+                        onClick={() =>
+                          aiConfigService.deleteKnowledgeDoc(
+                            doc.id,
+                            activeRole,
+                            permissionOverrides,
+                          )
+                        }
                         className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
                         aria-label="حذف سند"
                       >
@@ -523,7 +545,12 @@ export function AiHubPage({ db, activeRole, onNotify }: AiHubPageProps) {
                           key={a.id}
                           type="button"
                           onClick={() =>
-                            aiConfigService.toggleDocAssistant(doc.id, a.id, activeRole)
+                            aiConfigService.toggleDocAssistant(
+                              doc.id,
+                              a.id,
+                              activeRole,
+                              permissionOverrides,
+                            )
                           }
                           className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition ${
                             on

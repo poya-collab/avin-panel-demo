@@ -90,7 +90,7 @@ export function createSeedDatabase(): PortalDatabase {
     sops: Parameters<typeof enrichSops>[0];
     candidates: Parameters<typeof enrichCandidates>[0];
   } = {
-    version: 5,
+    version: 6,
     knowledgeDocs: createSeedKnowledgeDocs(),
     attendanceRequests: createSeedAttendanceRequests(),
     attendanceSummaries: createSeedAttendanceSummaries(),
@@ -487,7 +487,7 @@ export function createSeedDatabase(): PortalDatabase {
             id: 'post-02',
             authorId: 'emp-02',
             content:
-              'نسخه Rev 03 دستورالعمل مدیریت انحرافات و کنترل تغییر در بخش فرم‌ها و SOPهای آکادمی بارگذاری شد. لطفاً همکاران واحدهای عملیاتی تا پایان هفته مطالعه و تاییدیه را ثبت کنند.',
+              'نسخه Rev 03 دستورالعمل مدیریت انحرافات و کنترل تغییر در بخش فرم‌ها و SOPهای آکادمی بارگذاری شد. لطفاً همکاران واحدهای عملیاتی تا پایان هفته مطالعه و تأییدیه را ثبت کنند.',
             createdAt: '۴ روز پیش',
             likes: 12,
             likedByMe: true,

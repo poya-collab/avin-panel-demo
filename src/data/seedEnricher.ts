@@ -392,12 +392,7 @@ export function enrichCourses(
     targetCompanyId: idx === 4 ? 'avin-darou' : idx === 5 ? 'donya-darou-sepehr' : 'group',
     prerequisites: idx >= 4 ? 'گذراندن دوره‌های الزامی بدو استخدام (GMP/GDP)' : 'ندارد',
     expiryJalali: c.isMandatory ? '1406/12/29' : undefined,
-    videoUrl:
-      idx === 0
-        ? 'https://www.aparat.com/v/sampleavin1'
-        : idx === 2
-          ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
-          : undefined,
+    videoUrl: undefined,
     attachments: [
       {
         id: `catt-${c.id}`,

@@ -3,6 +3,7 @@ import { AppShell } from './components/layout/AppShell';
 import { ChatDrawer } from './components/chat/ChatDrawer';
 import { HrAnalyticsDrawer } from './components/dashboard/HrAnalyticsDrawer';
 import { CreateCompanyModal } from './components/modals/CreateCompanyModal';
+import { PermissionsModal } from './components/modals/PermissionsModal';
 import { EmployeeProfileModal } from './components/profile/EmployeeProfileModal';
 import { AcademyPage } from './pages/AcademyPage';
 import { AiHubPage } from './pages/AiHubPage';
@@ -19,6 +20,8 @@ import { authService } from './services/authService';
 import { calendarService } from './services/calendarService';
 import { chatService } from './services/chatService';
 import { dataStore } from './services/dataStore';
+import { canViewHrAnalytics } from './utils/permissions';
+import { onStorageError } from './utils/storage';
 import type {
   CompanyId,
   DrugType,
@@ -58,6 +61,7 @@ export function App() {
   const [hrDrawerOpen, setHrDrawerOpen] = useState(false);
   const [orgAnalyticsSignal, setOrgAnalyticsSignal] = useState(0);
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -65,6 +69,13 @@ export function App() {
   useEffect(() => {
     const unsubscribe = dataStore.subscribe(setDb);
     return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    return onStorageError((message) => {
+      setToast(message);
+      setTimeout(() => setToast(null), 4500);
+    });
   }, []);
 
   useEffect(() => {
@@ -118,6 +129,15 @@ export function App() {
     if (!session) return;
     const next = authService.switchRoleView(session, role);
     setSession(next);
+    if (role !== 'admin') {
+      setPermissionsOpen(false);
+    }
+    const actorOverrides = db.employees.find(
+      (e) => e.id === session.employeeId,
+    )?.permissionOverrides;
+    if (!canViewHrAnalytics(role, actorOverrides)) {
+      setHrDrawerOpen(false);
+    }
     showToast('نمای سطح دسترسی به‌روزرسانی شد.');
   };
 
@@ -165,21 +185,22 @@ export function App() {
 
   const handleAddNewsToCalendar = (evt: NewsEvent) => {
     if (!currentUser || !session) return;
-    const res = calendarService.addFromNewsEvent(evt, currentUser.id, session.role);
+    const res = calendarService.addFromNewsEvent(
+      evt,
+      currentUser.id,
+      session.role,
+      currentUser.permissionOverrides,
+    );
     showToast(
       res.alreadyExisted
         ? 'این رویداد قبلاً به تقویم شما اضافه شده است.'
-        : 'رویداد با موفقیت به تقویم پیشخوان اضافه شد.',
+        : 'رویداد با تاریخ واقعی در تقویم پیشخوان ثبت شد.',
     );
   };
 
   if (!session || !currentUser) {
     return (
-      <LoginPage
-        companies={db.companies}
-        drugLicensesCount={db.drugPortfolio.length}
-        onLogin={handleLogin}
-      />
+      <LoginPage companies={db.companies} drugPortfolio={db.drugPortfolio} onLogin={handleLogin} />
     );
   }
 
@@ -199,6 +220,7 @@ export function App() {
         activeCompanyId={activeCompanyId}
         onCompanyChange={handleCompanyChange}
         onOpenCreateCompany={() => setCreateCompanyOpen(true)}
+        onOpenPermissions={() => setPermissionsOpen(true)}
         currentUser={currentUser}
         activeRole={session.role}
         onRoleChange={handleRoleChange}
@@ -218,7 +240,13 @@ export function App() {
             activeCompanyId={activeCompanyId}
             onNavigate={navigate}
             onOpenPortfolio={handleOpenPortfolio}
-            onOpenHrDrawer={() => setHrDrawerOpen(true)}
+            onOpenHrDrawer={() => {
+              if (canViewHrAnalytics(session.role, currentUser.permissionOverrides)) {
+                setHrDrawerOpen(true);
+              } else {
+                showToast('دسترسی تحلیل منابع انسانی برای نقش شما فعال نیست.');
+              }
+            }}
             onOpenChatDrawer={() => {
               setChatInitialThreadId(null);
               setChatInitialDraft(null);
@@ -235,6 +263,7 @@ export function App() {
             key={`${activeCompanyId}-${portfolioTypeFilter}`}
             db={db}
             activeRole={session.role}
+            permissionOverrides={currentUser.permissionOverrides}
             activeCompanyId={activeCompanyId}
             initialTypeFilter={portfolioTypeFilter}
             onCompanyFilterChange={handleCompanyChange}
@@ -251,11 +280,13 @@ export function App() {
         {route === 'org-chart' && (
           <OrgChartPage
             db={db}
+            currentUserId={currentUser.id}
             activeRole={session.role}
             activeCompanyId={activeCompanyId}
             focusAnalyticsSignal={orgAnalyticsSignal}
             onCompanyChange={handleCompanyChange}
             onOpenCreateCompany={() => setCreateCompanyOpen(true)}
+            onOpenPermissions={() => setPermissionsOpen(true)}
             onOpenEmployeeProfile={setProfileModalEmployeeId}
             onNotify={showToast}
           />
@@ -266,6 +297,7 @@ export function App() {
             currentUserId={currentUser.id}
             actorName={currentUser.fullName}
             activeRole={session.role}
+            permissionOverrides={currentUser.permissionOverrides}
             onNotify={showToast}
           />
         )}
@@ -278,11 +310,19 @@ export function App() {
           />
         )}
         {route === 'messages' && <MessagesPage db={db} currentUserId={currentUser.id} />}
-        {route === 'ai-hub' && <AiHubPage db={db} activeRole={session.role} onNotify={showToast} />}
+        {route === 'ai-hub' && (
+          <AiHubPage
+            db={db}
+            activeRole={session.role}
+            permissionOverrides={currentUser.permissionOverrides}
+            onNotify={showToast}
+          />
+        )}
         {route === 'import' && (
           <ImportCenterPage
             db={db}
             activeRole={session.role}
+            permissionOverrides={currentUser.permissionOverrides}
             actorName={currentUser.fullName}
             onNotify={showToast}
           />
@@ -298,7 +338,7 @@ export function App() {
       </AppShell>
 
       <HrAnalyticsDrawer
-        isOpen={hrDrawerOpen}
+        isOpen={hrDrawerOpen && canViewHrAnalytics(session.role, currentUser.permissionOverrides)}
         onClose={() => setHrDrawerOpen(false)}
         db={db}
         activeCompanyId={activeCompanyId}
@@ -330,6 +370,14 @@ export function App() {
           handleCompanyChange(company.id);
           showToast(`شرکت «${company.nameFa}» با موفقیت اضافه شد.`);
         }}
+      />
+
+      <PermissionsModal
+        isOpen={permissionsOpen}
+        onClose={() => setPermissionsOpen(false)}
+        employees={db.employees}
+        activeRole={session.role}
+        onNotify={showToast}
       />
 
       <EmployeeProfileModal

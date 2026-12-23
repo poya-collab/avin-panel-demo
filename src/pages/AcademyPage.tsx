@@ -40,8 +40,13 @@ import type {
 import { academyService } from '../services/academyService';
 import { calendarService } from '../services/calendarService';
 import { fileStorageService } from '../services/fileStorageService';
-import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
-import { canAccessResumeBank, canViewRestrictedCourses, hasPermission } from '../utils/permissions';
+import { formatIsoToJalaliDisplay, formatJalaliKey, getTodayJalali } from '../utils/jalali';
+import {
+  canAccessResumeBank,
+  canViewRestrictedCourses,
+  hasPermission,
+  type PermissionOverrides,
+} from '../utils/permissions';
 import { formatDurationFa, formatNumberFa, toPersianDigits } from '../utils/persian';
 import {
   candidateCreateSchema,
@@ -55,6 +60,7 @@ import {
 import { isSafeExternalUrl } from '../utils/videoEmbed';
 import { VideoEmbedModal } from '../components/academy/VideoEmbedModal';
 import { Badge } from '../components/ui/Badge';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
 import { Modal } from '../components/ui/Modal';
@@ -65,6 +71,7 @@ interface AcademyPageProps {
   currentUserId: string;
   actorName: string;
   activeRole: UserRole;
+  permissionOverrides?: PermissionOverrides;
   onNotify: (msg: string) => void;
 }
 
@@ -115,12 +122,15 @@ export function AcademyPage({
   currentUserId,
   actorName,
   activeRole,
+  permissionOverrides,
   onNotify,
 }: AcademyPageProps) {
   const [activeTab, setActiveTab] = useState<'courses' | 'sops' | 'resumes'>('courses');
-  const canManage = hasPermission(activeRole, 'academy:manage');
-  const canViewResumes = canAccessResumeBank(activeRole);
-  const canViewRestricted = canViewRestrictedCourses(activeRole);
+  const canManage = hasPermission(activeRole, 'academy:manage', permissionOverrides);
+  const canViewResumes = canAccessResumeBank(activeRole, permissionOverrides);
+  const canViewRestricted = canViewRestrictedCourses(activeRole, permissionOverrides);
+  const [deleteCourseTarget, setDeleteCourseTarget] = useState<Course | null>(null);
+  const [deleteSopTarget, setDeleteSopTarget] = useState<SopDocument | null>(null);
 
   // Redirect cleanly away from restricted Resume Bank when role loses permission
   useEffect(() => {
@@ -176,7 +186,7 @@ export function AcademyPage({
   const [sopAttachments, setSopAttachments] = useState<StoredFile[]>([]);
   const [sopError, setSopError] = useState('');
 
-  const canEditResumes = hasPermission(activeRole, 'resume_bank:edit');
+  const canEditResumes = hasPermission(activeRole, 'resume_bank:edit', permissionOverrides);
 
   // Resume Bank state
   const [resumeFilter, setResumeFilter] = useState<CandidateStatus | 'all'>('all');
@@ -503,12 +513,15 @@ export function AcademyPage({
       return;
     }
     try {
-      const scope = hasPermission(activeRole, 'calendar:manage_holding')
+      const scope = hasPermission(activeRole, 'calendar:manage_holding', permissionOverrides)
         ? 'company'
-        : hasPermission(activeRole, 'calendar:manage_department')
+        : hasPermission(activeRole, 'calendar:manage_department', permissionOverrides)
           ? 'department'
           : 'personal';
       const interviewerList = selectedInterviewers.join('، ');
+      const invitedEmployeeIds = db.employees
+        .filter((emp) => selectedInterviewers.includes(emp.fullName))
+        .map((emp) => emp.id);
       calendarService.addEvent(
         {
           title: `مصاحبه ${editingCandidate.fullName} (${editingCandidate.targetRole})`,
@@ -520,9 +533,12 @@ export function AcademyPage({
           scope,
           companyId: editingCandidate.companyId,
           departmentName: editingCandidate.departmentName,
+          isInterview: true,
+          invitedEmployeeIds,
         },
         currentUserId,
         activeRole,
+        permissionOverrides,
       );
       academyService.setCandidateInterviewDate(
         editingCandidate.id,
@@ -626,7 +642,7 @@ export function AcademyPage({
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-900"
           >
             <UserPlus className="h-4 w-4 text-amber-300" />
-            <span>+ ثبت متقاضی جدید</span>
+            <span>ثبت متقاضی جدید</span>
           </button>
         )}
       </div>
@@ -728,7 +744,7 @@ export function AcademyPage({
                         {formatNumberFa(course.viewCount)} بازدید
                       </span>
                       <span className="mr-auto text-[10px] text-slate-400">
-                        {toPersianDigits(course.publishedDate)}
+                        {formatIsoToJalaliDisplay(course.publishedDate)}
                       </span>
                     </div>
 
@@ -790,7 +806,7 @@ export function AcademyPage({
                             </button>
                             <button
                               type="button"
-                              onClick={() => academyService.deleteCourse(course.id)}
+                              onClick={() => setDeleteCourseTarget(course)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700"
                               aria-label="حذف دوره"
                             >
@@ -880,7 +896,13 @@ export function AcademyPage({
                       <button
                         key={file.id}
                         type="button"
-                        onClick={() => fileStorageService.downloadFile(file)}
+                        onClick={() => {
+                          if (!fileStorageService.downloadFile(file)) {
+                            onNotify(
+                              'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
+                            );
+                          }
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2.5 py-1 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
                       >
                         <Download className="h-3 w-3" />
@@ -910,7 +932,7 @@ export function AcademyPage({
                     </button>
                     <button
                       type="button"
-                      onClick={() => academyService.deleteSop(sop.id)}
+                      onClick={() => setDeleteSopTarget(sop)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
                       aria-label="حذف مدرک"
                     >
@@ -965,7 +987,13 @@ export function AcademyPage({
                               <button
                                 key={file.id}
                                 type="button"
-                                onClick={() => fileStorageService.downloadFile(file)}
+                                onClick={() => {
+                                  if (!fileStorageService.downloadFile(file)) {
+                                    onNotify(
+                                      'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
+                                    );
+                                  }
+                                }}
                                 className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-blue-900 hover:bg-sky-100"
                               >
                                 <Download className="h-3 w-3" />
@@ -1022,7 +1050,7 @@ export function AcademyPage({
                             </button>
                             <button
                               type="button"
-                              onClick={() => academyService.deleteSop(sop.id)}
+                              onClick={() => setDeleteSopTarget(sop)}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
                               aria-label="حذف مدرک"
                             >
@@ -1279,7 +1307,13 @@ export function AcademyPage({
                     <button
                       key={file.id}
                       type="button"
-                      onClick={() => fileStorageService.downloadFile(file)}
+                      onClick={() => {
+                        if (!fileStorageService.downloadFile(file)) {
+                          onNotify(
+                            'این فایل صرفاً نمونه نمایشی است؛ فایل‌های بارگذاری‌شده توسط شما قابل دانلود هستند.',
+                          );
+                        }
+                      }}
                       className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-800 hover:bg-sky-50"
                     >
                       <span className="truncate font-semibold">{file.name}</span>
@@ -2283,6 +2317,36 @@ export function AcademyPage({
         onClose={() => setVideoPreview(null)}
         title={videoPreview?.title ?? ''}
         url={videoPreview?.url}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteCourseTarget)}
+        title="حذف دوره آموزشی"
+        message={`آیا از حذف دوره «${deleteCourseTarget?.title ?? ''}» مطمئن هستید؟`}
+        confirmLabel="حذف دوره"
+        onCancel={() => setDeleteCourseTarget(null)}
+        onConfirm={() => {
+          if (deleteCourseTarget) {
+            academyService.deleteCourse(deleteCourseTarget.id);
+            onNotify('دوره آموزشی حذف شد.');
+          }
+          setDeleteCourseTarget(null);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteSopTarget)}
+        title="حذف سند / SOP"
+        message={`آیا از حذف سند «${deleteSopTarget?.title ?? ''}» (${deleteSopTarget?.code ?? ''}) مطمئن هستید؟`}
+        confirmLabel="حذف سند"
+        onCancel={() => setDeleteSopTarget(null)}
+        onConfirm={() => {
+          if (deleteSopTarget) {
+            academyService.deleteSop(deleteSopTarget.id);
+            onNotify('سند / SOP حذف شد.');
+          }
+          setDeleteSopTarget(null);
+        }}
       />
     </div>
   );

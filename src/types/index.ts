@@ -113,6 +113,28 @@ export type EducationLevel = 'دیپلم' | 'کارشناسی' | 'کارشناس
 export type Gender = 'مرد' | 'زن';
 export type MaritalStatus = 'مجرد' | 'متأهل';
 
+export type PermissionKey =
+  | 'org:manage'
+  | 'company:create'
+  | 'role:assign_admin'
+  | 'events:manage'
+  | 'portfolio:manage'
+  | 'calendar:manage_holding'
+  | 'calendar:manage_department'
+  | 'academy:manage'
+  | 'sop:manage'
+  | 'course:restricted_view'
+  | 'hr:analytics'
+  | 'resume_bank:view'
+  | 'resume_bank:edit'
+  | 'attendance:review'
+  | 'attendance:configure'
+  | 'data:import'
+  | 'ai:configure'
+  | 'profile:edit_own'
+  | 'ai_hub:access'
+  | 'chat:access';
+
 export interface Employee {
   id: string;
   fullName: string;
@@ -127,6 +149,7 @@ export interface Employee {
   mobilePhone?: string;
   linkedinUrl?: string;
   systemRole: UserRole;
+  permissionOverrides?: Partial<Record<PermissionKey, boolean>>;
   primaryTitle: string;
   bio: string;
   officialJobDescription: string;
@@ -163,6 +186,7 @@ export interface NewsEvent {
   content: string;
   year: string;
   dateLabel: string;
+  dateJalali?: string; // canonical YYYY-MM-DD Jalali key
   location: string;
   eventType: EventCategory;
   pharmaCategory: PharmaCategory;
@@ -393,6 +417,9 @@ export type CalendarEventCategory = 'جلسه' | 'کنگره و رویداد' | 
 
 export type CalendarEventScope = 'holding' | 'company' | 'department' | 'personal';
 
+export type CalendarRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+export type CalendarReminder = 'none' | '15m' | '1h' | '1d';
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -406,6 +433,11 @@ export interface CalendarEvent {
   departmentName?: string;
   createdByUserId: string;
   linkedNewsEventId?: string;
+  recurrence?: CalendarRecurrence;
+  reminder?: CalendarReminder;
+  invitedEmployeeIds?: string[];
+  onlineMeetingUrl?: string;
+  isInterview?: boolean;
 }
 
 export type DrugType = 'تولیدی' | 'وارداتی';

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Award,
   Briefcase,
@@ -48,6 +48,12 @@ export function EmployeeProfileModal({
   const [newPost, setNewPost] = useState('');
   const [feedError, setFeedError] = useState('');
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    setNewPost('');
+    setFeedError('');
+    setCommentDrafts({});
+  }, [employee?.id]);
 
   if (!employee) return null;
 

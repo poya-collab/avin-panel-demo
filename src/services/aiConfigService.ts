@@ -1,5 +1,5 @@
 import type { AiProviderConfig, KnowledgeDocument, StoredFile, UserRole } from '../types';
-import { canConfigureAiHub } from '../utils/permissions';
+import { canConfigureAiHub, type PermissionOverrides } from '../utils/permissions';
 import { formatTodayIso, formatTimeNowFa, generateId } from '../utils/persian';
 import { aiConfigSchema, type AiConfigInput } from '../utils/schemas';
 import { dataStore } from './dataStore';
@@ -50,8 +50,12 @@ export const aiConfigService = {
     }
   },
 
-  saveConfig(input: AiConfigInput, actorRole: UserRole): AiProviderConfig {
-    if (!canConfigureAiHub(actorRole)) {
+  saveConfig(
+    input: AiConfigInput,
+    actorRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): AiProviderConfig {
+    if (!canConfigureAiHub(actorRole, overrides)) {
       throw new Error('فقط مدیر سیستم مجاز به تغییر تنظیمات اتصال هوش مصنوعی است.');
     }
     const parsed = aiConfigSchema.parse(input);
@@ -67,8 +71,12 @@ export const aiConfigService = {
     return next;
   },
 
-  testConnection(input: AiConfigInput, actorRole: UserRole): AiProviderConfig {
-    const saved = this.saveConfig(input, actorRole);
+  testConnection(
+    input: AiConfigInput,
+    actorRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): AiProviderConfig {
+    const saved = this.saveConfig(input, actorRole, overrides);
     const ok =
       saved.provider === 'local'
         ? saved.endpointUrl.startsWith('http://localhost') ||
@@ -96,8 +104,9 @@ export const aiConfigService = {
     file: StoredFile,
     assistantIds: string[],
     actorRole: UserRole,
+    overrides?: PermissionOverrides,
   ): KnowledgeDocument {
-    if (!canConfigureAiHub(actorRole)) {
+    if (!canConfigureAiHub(actorRole, overrides)) {
       throw new Error('فقط مدیر سیستم مجاز به بارگذاری اسناد پایگاه دانش است.');
     }
     const docId = generateId('kb');
@@ -129,8 +138,13 @@ export const aiConfigService = {
     return doc;
   },
 
-  toggleDocAssistant(docId: string, assistantId: string, actorRole: UserRole): void {
-    if (!canConfigureAiHub(actorRole)) return;
+  toggleDocAssistant(
+    docId: string,
+    assistantId: string,
+    actorRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): void {
+    if (!canConfigureAiHub(actorRole, overrides)) return;
     dataStore.update((db) => ({
       ...db,
       knowledgeDocs: db.knowledgeDocs.map((d) => {
@@ -146,8 +160,8 @@ export const aiConfigService = {
     }));
   },
 
-  deleteKnowledgeDoc(docId: string, actorRole: UserRole): void {
-    if (!canConfigureAiHub(actorRole)) return;
+  deleteKnowledgeDoc(docId: string, actorRole: UserRole, overrides?: PermissionOverrides): void {
+    if (!canConfigureAiHub(actorRole, overrides)) return;
     dataStore.update((db) => ({
       ...db,
       knowledgeDocs: db.knowledgeDocs.filter((d) => d.id !== docId),

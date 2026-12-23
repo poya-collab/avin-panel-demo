@@ -11,24 +11,52 @@ import {
 } from 'lucide-react';
 import type { Company } from '../types';
 import { getCompanyBrand, GROUP_BRAND } from '../data/brandConfig';
-import { loginSchema } from '../utils/schemas';
+import { authService } from '../services/authService';
+import type { DrugRecord } from '../types';
+import { forgotPasswordSchema, loginSchema } from '../utils/schemas';
 import { formatNumberFa } from '../utils/persian';
 import { BrandLogo } from '../components/layout/BrandLogo';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
+import { Modal } from '../components/ui/Modal';
 
 interface LoginPageProps {
   companies: Company[];
-  drugLicensesCount: number;
+  drugPortfolio: DrugRecord[];
   onLogin: (identifier: string) => string | null;
 }
 
-export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPageProps) {
+export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps) {
   const [identifier, setIdentifier] = useState('a.radmehr');
   const [password, setPassword] = useState('Avin@1405');
   const [error, setError] = useState('');
   const [activeCompanyId, setActiveCompanyId] = useState(companies[0]?.id ?? 'avin-darou');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotResult, setForgotResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const selectedCompany = companies.find((c) => c.id === activeCompanyId) ?? companies[0];
+  const drugLicensesCount = drugPortfolio.length;
+  const selectedProduced = selectedCompany
+    ? drugPortfolio.filter((d) => d.companyId === selectedCompany.id && d.drugType === 'تولیدی')
+        .length
+    : 0;
+  const selectedImported = selectedCompany
+    ? drugPortfolio.filter((d) => d.companyId === selectedCompany.id && d.drugType === 'وارداتی')
+        .length
+    : 0;
+
+  const handleForgotSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = forgotPasswordSchema.safeParse({ identifier: forgotIdentifier });
+    if (!parsed.success) {
+      setForgotResult({
+        ok: false,
+        message: parsed.error.issues[0]?.message ?? 'مقدار نامعتبر است',
+      });
+      return;
+    }
+    setForgotResult(authService.requestPasswordReset(parsed.data.identifier));
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -103,6 +131,19 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
                       placeholder="••••••••"
                       className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
                     />
+                  </div>
+                  <div className="mt-1.5 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotIdentifier(identifier);
+                        setForgotResult(null);
+                        setForgotOpen(true);
+                      }}
+                      className="text-[11px] font-semibold text-blue-900 hover:underline"
+                    >
+                      فراموشی رمز عبور؟
+                    </button>
                   </div>
                 </div>
 
@@ -236,12 +277,10 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
                     {selectedCompany.focusArea}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 tabular-nums">
-                  <span className="text-sky-200">
-                    تولیدی: {formatNumberFa(selectedCompany.producedDrugs)}
-                  </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-sky-200">تولیدی: {formatNumberFa(selectedProduced)}</span>
                   <span className="text-amber-200">
-                    وارداتی: {formatNumberFa(selectedCompany.importedDrugs)}
+                    وارداتی: {formatNumberFa(selectedImported)}
                   </span>
                 </div>
               </div>
@@ -249,6 +288,69 @@ export function LoginPage({ companies, drugLicensesCount, onLogin }: LoginPagePr
           </div>
         </section>
       </div>
+
+      {/* Forgot Password Modal */}
+      <Modal
+        isOpen={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title="بازیابی رمز عبور"
+        subtitle="نام کاربری، ایمیل سازمانی یا شماره تلفن خود را وارد کنید"
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
+          <div>
+            <label
+              htmlFor="forgot-identifier"
+              className="mb-1.5 block text-xs font-semibold text-slate-700"
+            >
+              نام کاربری، ایمیل یا شماره تلفن
+            </label>
+            <input
+              id="forgot-identifier"
+              type="text"
+              dir="ltr"
+              value={forgotIdentifier}
+              onChange={(e) => setForgotIdentifier(e.target.value)}
+              placeholder="a.radmehr / email / 0912..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+            />
+          </div>
+
+          {forgotResult && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs leading-5 ${
+                forgotResult.ok
+                  ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200'
+                  : 'bg-red-50 text-red-700 ring-1 ring-red-200'
+              }`}
+            >
+              <p className="font-bold">{forgotResult.message}</p>
+              {forgotResult.ok && (
+                <p className="mt-1 text-[11px] opacity-85">
+                  پیش‌نمایش: ارسال واقعی کد یک‌بارمصرف (OTP) از طریق پیامک یا ایمیل در فاز ۲ به سرور
+                  متصل می‌شود.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setForgotOpen(false)}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              بستن
+            </button>
+            <button
+              type="submit"
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-900"
+            >
+              ارسال درخواست بازیابی
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

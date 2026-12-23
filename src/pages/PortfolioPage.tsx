@@ -10,7 +10,7 @@ import type {
 } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
 import { portfolioService } from '../services/portfolioService';
-import { canManagePortfolio } from '../utils/permissions';
+import { canManagePortfolio, type PermissionOverrides } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
 import { SubsidiaryIcon } from '../components/layout/SubsidiaryIcon';
@@ -22,6 +22,7 @@ import { Modal } from '../components/ui/Modal';
 interface PortfolioPageProps {
   db: PortalDatabase;
   activeRole: UserRole;
+  permissionOverrides?: PermissionOverrides;
   activeCompanyId: CompanyId | 'all';
   initialTypeFilter?: DrugType | 'all';
   onCompanyFilterChange: (companyId: CompanyId | 'all') => void;
@@ -39,12 +40,13 @@ const THERAPEUTIC_CATEGORIES: DrugRecord['therapeuticCategory'][] = [
 export function PortfolioPage({
   db,
   activeRole,
+  permissionOverrides,
   activeCompanyId,
   initialTypeFilter = 'all',
   onCompanyFilterChange,
   onNotify,
 }: PortfolioPageProps) {
-  const canManage = canManagePortfolio(activeRole);
+  const canManage = canManagePortfolio(activeRole, permissionOverrides);
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<DrugType | 'all'>(initialTypeFilter);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -162,10 +164,10 @@ export function PortfolioPage({
     }
     try {
       if (editingId) {
-        portfolioService.updateDrug(editingId, parsed.data, activeRole);
+        portfolioService.updateDrug(editingId, parsed.data, activeRole, permissionOverrides);
         onNotify('اطلاعات دارو به‌روزرسانی شد.');
       } else {
-        portfolioService.addDrug(parsed.data, activeRole);
+        portfolioService.addDrug(parsed.data, activeRole, permissionOverrides);
         onNotify('محصول جدید به سبد دارویی اضافه شد.');
       }
       setModalOpen(false);
@@ -181,7 +183,7 @@ export function PortfolioPage({
   const confirmDeleteDrug = () => {
     if (!deleteTarget) return;
     try {
-      portfolioService.deleteDrug(deleteTarget.id, activeRole);
+      portfolioService.deleteDrug(deleteTarget.id, activeRole, permissionOverrides);
       onNotify('محصول از سبد دارویی حذف شد.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'خطا در حذف محصول');

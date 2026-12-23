@@ -81,7 +81,7 @@ export function CreateCompanyModal({
       isOpen={isOpen}
       onClose={onClose}
       title="افزودن شرکت تابعه جدید"
-      subtitle="شرکت بلافاصله در فیلتر سراسری، چارت سازمانی، سبد دارویی و مرکز ورود اطلاعات فعال می‌شود"
+      subtitle="شرکت بلافاصله در انتخابگر شرکت، چارت سازمانی، سبد دارویی و مرکز ورود اطلاعات فعال می‌شود"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="grid gap-3 sm:grid-cols-2">

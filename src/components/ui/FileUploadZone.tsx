@@ -102,7 +102,7 @@ export function FileUploadZone({
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {downloadable && (
+                  {downloadable ? (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -115,6 +115,10 @@ export function FileUploadZone({
                     >
                       <Download className="h-3.5 w-3.5" />
                     </button>
+                  ) : (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">
+                      فایل نمونه
+                    </span>
                   )}
                   {onRemoveFile && (
                     <button

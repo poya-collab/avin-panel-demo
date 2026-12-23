@@ -23,6 +23,7 @@ import { hasPermission } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { newsEventSchema, type NewsEventInput } from '../utils/schemas';
 import { Badge } from '../components/ui/Badge';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 
@@ -79,6 +80,7 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [pharmaFilter, setPharmaFilter] = useState<string>('all');
   const [selectedEvent, setSelectedEvent] = useState<NewsEvent | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<NewsEvent | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -331,7 +333,7 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
                       </button>
                       <button
                         type="button"
-                        onClick={() => dashboardService.deleteNewsEvent(evt.id)}
+                        onClick={() => setDeleteTarget(evt)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-orange-50 hover:text-orange-700"
                         aria-label="حذف"
                       >
@@ -600,6 +602,20 @@ export function NewsEventsPage({ db, activeRole, onAddToCalendar }: NewsEventsPa
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="حذف خبر یا رویداد"
+        message={`آیا از حذف «${deleteTarget?.title ?? ''}» مطمئن هستید؟`}
+        confirmLabel="حذف رویداد"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) {
+            dashboardService.deleteNewsEvent(deleteTarget.id);
+          }
+          setDeleteTarget(null);
+        }}
+      />
     </div>
   );
 }

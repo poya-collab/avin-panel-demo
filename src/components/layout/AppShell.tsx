@@ -33,6 +33,7 @@ interface AppShellProps {
   activeCompanyId: CompanyId | 'all';
   onCompanyChange: (companyId: CompanyId | 'all') => void;
   onOpenCreateCompany: () => void;
+  onOpenPermissions: () => void;
   currentUser: Employee;
   activeRole: UserRole;
   onRoleChange: (role: UserRole) => void;
@@ -120,6 +121,7 @@ export function AppShell({
   activeCompanyId,
   onCompanyChange,
   onOpenCreateCompany,
+  onOpenPermissions,
   currentUser,
   activeRole,
   onRoleChange,
@@ -169,9 +171,7 @@ export function AppShell({
           className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-right transition hover:bg-white/5"
         >
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">
-              فیلتر سراسری شرکت تابعه
-            </p>
+            <p className="text-[10px] font-semibold tracking-wider text-slate-400">شرکت</p>
             <p className="truncate text-[11px] font-bold text-sky-200">{activeCompanyLabel}</p>
           </div>
           <ChevronDown
@@ -214,7 +214,7 @@ export function AppShell({
                 </button>
               );
             })}
-            {canCreateCompany(activeRole) && (
+            {canCreateCompany(activeRole, currentUser.permissionOverrides) && (
               <button
                 type="button"
                 onClick={() => {
@@ -233,65 +233,82 @@ export function AppShell({
 
       {/* Navigation */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="منوی اصلی">
-        {NAV_ITEMS.filter((item) => item.id !== 'import' || canAccessDataImport(activeRole)).map(
-          (item) => {
-            const Icon = item.icon;
-            const active = currentRoute === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNav(item.id)}
-                className={`group flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <Icon
-                    className={`h-4 w-4 ${active ? 'text-blue-900' : 'text-slate-400 group-hover:text-sky-200'}`}
-                  />
-                  <span>{item.label}</span>
+        {NAV_ITEMS.filter(
+          (item) =>
+            item.id !== 'import' ||
+            canAccessDataImport(activeRole, currentUser.permissionOverrides),
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = currentRoute === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNav(item.id)}
+              className={`group flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
+                active
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Icon
+                  className={`h-4 w-4 ${active ? 'text-blue-900' : 'text-slate-400 group-hover:text-sky-200'}`}
+                />
+                <span>{item.label}</span>
+              </span>
+              {item.id === 'messages' && unreadChatCount > 0 && (
+                <span
+                  className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
+                    active ? 'bg-amber-400 text-slate-900' : 'bg-amber-500 text-slate-950'
+                  }`}
+                >
+                  {toPersianDigits(unreadChatCount)}
                 </span>
-                {item.id === 'messages' && unreadChatCount > 0 && (
-                  <span
-                    className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums ${
-                      active ? 'bg-amber-400 text-slate-900' : 'bg-amber-500 text-slate-950'
-                    }`}
-                  >
-                    {toPersianDigits(unreadChatCount)}
-                  </span>
-                )}
-                {item.id === 'ai-hub' && !active && (
-                  <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                    امن
-                  </span>
-                )}
-              </button>
-            );
-          },
-        )}
+              )}
+              {item.id === 'ai-hub' && !active && (
+                <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                  امن
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      {/* Role switcher */}
-      <div className="border-t border-white/10 px-4 py-3">
-        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] text-slate-400">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span>سطح دسترسی فعال</span>
+      {/* Role switcher (for testing RBAC access) */}
+      <div className="space-y-2 border-t border-white/10 px-4 py-3">
+        <div>
+          <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-slate-400">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+            <span>نمایش با نقش (تست دسترسی)</span>
+          </div>
+          <select
+            value={activeRole}
+            onChange={(e) => onRoleChange(e.target.value as UserRole)}
+            aria-label="نمایش با نقش (تست دسترسی)"
+            className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
+          >
+            {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
+              <option key={role} value={role}>
+                {ROLE_LABELS[role]}
+              </option>
+            ))}
+          </select>
         </div>
-        <select
-          value={activeRole}
-          onChange={(e) => onRoleChange(e.target.value as UserRole)}
-          aria-label="انتخاب سطح دسترسی"
-          className="w-full rounded-xl border border-white/15 bg-slate-800 px-3 py-1.5 text-xs font-medium text-white outline-none transition focus:border-sky-400"
-        >
-          {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
-            <option key={role} value={role}>
-              {ROLE_LABELS[role]}
-            </option>
-          ))}
-        </select>
+        {activeRole === 'admin' && (
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenPermissions();
+            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>مدیریت دسترسی‌ها</span>
+          </button>
+        )}
       </div>
 
       {/* Footer actions */}

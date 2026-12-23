@@ -292,12 +292,67 @@ export const orgService = {
     }));
   },
 
-  deleteEmployee(id: string): void {
-    dataStore.update((db) => ({
-      ...db,
-      employees: db.employees.filter((emp) => emp.id !== id),
-      departments: db.departments.map((d) =>
+  deleteEmployee(id: string, currentUserId?: string): void {
+    const db = dataStore.getState();
+    const target = db.employees.find((e) => e.id === id);
+    if (!target) return;
+    if (currentUserId && id === currentUserId) {
+      throw new Error('امکان حذف حساب کاربری فعال خودتان وجود ندارد.');
+    }
+    if (target.systemRole === 'admin') {
+      const adminCount = db.employees.filter((e) => e.systemRole === 'admin').length;
+      if (adminCount <= 1) {
+        throw new Error('امکان حذف آخرین مدیر سیستم فعال وجود ندارد.');
+      }
+    }
+    dataStore.update((current) => ({
+      ...current,
+      employees: current.employees.filter((emp) => emp.id !== id),
+      departments: current.departments.map((d) =>
         d.headEmployeeId === id ? { ...d, headEmployeeId: null } : d,
+      ),
+    }));
+  },
+
+  setEmployeePermissionOverride(
+    employeeId: string,
+    permission: import('../types').PermissionKey,
+    enabled: boolean,
+    actorRole: UserRole,
+  ): void {
+    if (actorRole !== 'admin') {
+      throw new Error('فقط مدیر سیستم مجاز به تغییر ماتریس دسترسی‌ها است.');
+    }
+    const db = dataStore.getState();
+    const target = db.employees.find((e) => e.id === employeeId);
+    if (!target) return;
+    if (
+      target.systemRole === 'admin' &&
+      (permission === 'org:manage' || permission === 'role:assign_admin') &&
+      !enabled
+    ) {
+      const remainingAdmins = db.employees.filter(
+        (e) =>
+          e.id !== employeeId &&
+          e.systemRole === 'admin' &&
+          e.permissionOverrides?.['org:manage'] !== false,
+      ).length;
+      if (remainingAdmins === 0) {
+        throw new Error('امکان لغو دسترسی مدیریت آخرین مدیر سیستم وجود ندارد.');
+      }
+    }
+    dataStore.update((current) => ({
+      ...current,
+      employees: current.employees.map((emp) =>
+        emp.id === employeeId
+          ? {
+              ...emp,
+              permissionOverrides: {
+                ...(emp.permissionOverrides ?? {}),
+                [permission]: enabled,
+              },
+            }
+          : emp,
       ),
     }));
   },

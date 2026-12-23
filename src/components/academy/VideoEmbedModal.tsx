@@ -69,10 +69,15 @@ export function VideoEmbedModal({ isOpen, onClose, title, url }: VideoEmbedModal
       )}
 
       {descriptor.kind === 'invalid' && (
-        <p className="rounded-2xl bg-amber-50 px-4 py-6 text-center text-xs font-medium text-amber-800">
-          لینک ویدیوی ثبت‌شده معتبر نیست. لینک باید با https:// (آپارات، یوتیوب یا فایل MP4) شروع
-          شود.
-        </p>
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-8 text-center">
+          <PlayCircle className="mx-auto mb-2 h-9 w-9 text-slate-400" />
+          <p className="text-xs font-bold text-slate-700">
+            ویدیوی آموزشی پس از بارگذاری فایل سرور پخش می‌شود
+          </p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            می‌توانید در بخش ویرایش دوره، لینک مستقیم آپارات، YouTube یا فایل MP4 را ثبت کنید.
+          </p>
+        </div>
       )}
     </Modal>
   );

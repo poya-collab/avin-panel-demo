@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlarmClock,
   BarChart3,
@@ -55,19 +55,28 @@ const STATUS_META: Record<
   AttendanceRequestStatus,
   { label: string; tone: 'amber' | 'sage' | 'rose' }
 > = {
-  pending: { label: 'در انتظار تایید', tone: 'amber' },
-  approved: { label: 'تاییدشده', tone: 'sage' },
+  pending: { label: 'در انتظار تأیید', tone: 'amber' },
+  approved: { label: 'تأییدشده', tone: 'sage' },
   rejected: { label: 'ردشده', tone: 'rose' },
 };
 
 export function AttendancePage({ db, currentUser, activeRole, onNotify }: AttendancePageProps) {
-  const canReview = canReviewAttendance(activeRole);
-  const canConfig = canConfigureAttendance(activeRole);
+  const overrides = currentUser.permissionOverrides;
+  const canReview = canReviewAttendance(activeRole, overrides);
+  const canConfig = canConfigureAttendance(activeRole, overrides);
   const todayKey = formatJalaliKey(getTodayJalali());
 
   const [tab, setTab] = useState<'overview' | 'approvals' | 'integration'>('overview');
   const [statusFilter, setStatusFilter] = useState<AttendanceRequestStatus | 'all'>('all');
   const [deleteTarget, setDeleteTarget] = useState<AttendanceRequest | null>(null);
+
+  useEffect(() => {
+    if (tab === 'approvals' && !canReview) {
+      setTab('overview');
+    } else if (tab === 'integration' && !canConfig) {
+      setTab('overview');
+    }
+  }, [tab, canReview, canConfig]);
 
   const [reqForm, setReqForm] = useState<AttendanceRequestInput>({
     type: 'مرخصی روزانه',
@@ -166,10 +175,17 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
 
   const handleReview = (req: AttendanceRequest, nextStatus: 'approved' | 'rejected') => {
     try {
-      attendanceService.reviewRequest(req.id, nextStatus, currentUser.fullName, activeRole);
+      attendanceService.reviewRequest(
+        req.id,
+        nextStatus,
+        currentUser.fullName,
+        activeRole,
+        currentUser.id,
+        overrides,
+      );
       onNotify(
         nextStatus === 'approved'
-          ? `درخواست ${req.employeeName} تایید شد.`
+          ? `درخواست ${req.employeeName} تأیید شد.`
           : `درخواست ${req.employeeName} رد شد.`,
       );
     } catch (err) {
@@ -412,7 +428,7 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
               }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              کارتابل تایید درخواست‌ها
+              کارتابل تأیید درخواست‌ها
               {pendingCount > 0 && (
                 <span className="rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950 tabular-nums">
                   {toPersianDigits(pendingCount)}
@@ -727,7 +743,7 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" />
-                                تایید
+                                تأیید
                               </button>
                               <button
                                 type="button"
@@ -820,8 +836,8 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
                                         type="button"
                                         onClick={() => handleReview(r, 'approved')}
                                         className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
-                                        title="تایید درخواست"
-                                        aria-label="تایید درخواست"
+                                        title="تأیید درخواست"
+                                        aria-label="تأیید درخواست"
                                       >
                                         <CheckCircle2 className="h-4 w-4" />
                                       </button>
@@ -871,7 +887,7 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
         onConfirm={() => {
           if (!deleteTarget) return;
           try {
-            attendanceService.deleteRequest(deleteTarget.id, currentUser.id, activeRole);
+            attendanceService.deleteRequest(deleteTarget.id, currentUser.id, activeRole, overrides);
             onNotify('درخواست حذف شد.');
           } catch (err) {
             onNotify(err instanceof Error ? err.message : 'خطا در حذف درخواست');

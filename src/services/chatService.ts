@@ -1,4 +1,4 @@
-import type { ChatAttachment, ChatMessage, ChatThread } from '../types';
+import type { ChatAttachment, ChatMessage, ChatThread, Employee } from '../types';
 import { formatTimeNowFa, generateId } from '../utils/persian';
 import { chatMessageSchema } from '../utils/schemas';
 import { dataStore } from './dataStore';
@@ -6,6 +6,18 @@ import { dataStore } from './dataStore';
 export const chatService = {
   getThreadsForUser(threads: ChatThread[], userId: string): ChatThread[] {
     return threads.filter((t) => t.participantIds.includes(userId));
+  },
+
+  getThreadDisplayTitle(
+    thread: ChatThread | undefined,
+    currentUserId: string,
+    employees: Employee[],
+  ): string {
+    if (!thread) return '';
+    if (thread.type === 'group') return thread.title;
+    const otherId = thread.participantIds.find((id) => id !== currentUserId);
+    const other = employees.find((e) => e.id === otherId);
+    return other?.fullName ?? thread.title;
   },
 
   ensureDirectThread(currentUserId: string, targetEmployeeId: string): ChatThread {

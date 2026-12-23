@@ -1,12 +1,16 @@
 import type { DrugRecord, UserRole } from '../types';
-import { canManagePortfolio } from '../utils/permissions';
+import { canManagePortfolio, type PermissionOverrides } from '../utils/permissions';
 import { generateId } from '../utils/persian';
 import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
 import { dataStore } from './dataStore';
 
 export const portfolioService = {
-  addDrug(input: DrugRecordInput, activeRole: UserRole): DrugRecord {
-    if (!canManagePortfolio(activeRole)) {
+  addDrug(
+    input: DrugRecordInput,
+    activeRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): DrugRecord {
+    if (!canManagePortfolio(activeRole, overrides)) {
       throw new Error('فقط مدیر سیستم و مدیر ارشد مجاز به ثبت محصول دارویی جدید هستند.');
     }
     const parsed = drugRecordSchema.parse(input);
@@ -21,8 +25,13 @@ export const portfolioService = {
     return created;
   },
 
-  updateDrug(id: string, input: DrugRecordInput, activeRole: UserRole): DrugRecord {
-    if (!canManagePortfolio(activeRole)) {
+  updateDrug(
+    id: string,
+    input: DrugRecordInput,
+    activeRole: UserRole,
+    overrides?: PermissionOverrides,
+  ): DrugRecord {
+    if (!canManagePortfolio(activeRole, overrides)) {
       throw new Error('شما مجوز ویرایش سبد دارویی را ندارید.');
     }
     const parsed = drugRecordSchema.parse(input);
@@ -34,8 +43,8 @@ export const portfolioService = {
     return updated;
   },
 
-  deleteDrug(id: string, activeRole: UserRole): void {
-    if (!canManagePortfolio(activeRole)) {
+  deleteDrug(id: string, activeRole: UserRole, overrides?: PermissionOverrides): void {
+    if (!canManagePortfolio(activeRole, overrides)) {
       throw new Error('شما مجوز حذف محصول از سبد دارویی را ندارید.');
     }
     dataStore.update((db) => ({

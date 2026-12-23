@@ -1,3 +1,18 @@
+type StorageErrorListener = (message: string) => void;
+
+const errorListeners = new Set<StorageErrorListener>();
+
+export function onStorageError(listener: StorageErrorListener): () => void {
+  errorListeners.add(listener);
+  return () => {
+    errorListeners.delete(listener);
+  };
+}
+
+function notifyStorageError(message: string): void {
+  errorListeners.forEach((listener) => listener(message));
+}
+
 export function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -8,11 +23,15 @@ export function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
-export function writeStorage<T>(key: string, value: T): void {
+export function writeStorage<T>(key: string, value: T): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Ignore quota / private browsing errors gracefully in demo mode
+    notifyStorageError(
+      'فضای ذخیره‌سازی مرورگر پر شده یا در دسترس نیست؛ لطفاً فایل‌های حجیم را حذف کنید.',
+    );
+    return false;
   }
 }
 

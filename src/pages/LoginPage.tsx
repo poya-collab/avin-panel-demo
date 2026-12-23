@@ -12,6 +12,7 @@ import {
 import type { Company } from '../types';
 import { getCompanyBrand, GROUP_BRAND } from '../data/brandConfig';
 import { authService } from '../services/authService';
+import { smsService } from '../services/smsService';
 import type { DrugRecord } from '../types';
 import { forgotPasswordSchema, loginSchema } from '../utils/schemas';
 import { formatNumberFa } from '../utils/persian';
@@ -26,12 +27,23 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps) {
+  const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
   const [identifier, setIdentifier] = useState('a.radmehr');
   const [password, setPassword] = useState('Avin@1405');
+  const [otpMobile, setOtpMobile] = useState('09120001001');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpHint, setOtpHint] = useState<string | null>(null);
+  const [otpMessage, setOtpMessage] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
   const [error, setError] = useState('');
   const [activeCompanyId, setActiveCompanyId] = useState(companies[0]?.id ?? 'avin-darou');
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotOtpSent, setForgotOtpSent] = useState(false);
+  const [forgotOtpCode, setForgotOtpCode] = useState('');
+  const [forgotOtpHint, setForgotOtpHint] = useState<string | null>(null);
+  const [forgotVerified, setForgotVerified] = useState(false);
   const [forgotResult, setForgotResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const selectedCompany = companies.find((c) => c.id === activeCompanyId) ?? companies[0];
@@ -45,17 +57,76 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
         .length
     : 0;
 
-  const handleForgotSubmit = (e: FormEvent) => {
+  const handleForgotSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsed = forgotPasswordSchema.safeParse({ identifier: forgotIdentifier });
-    if (!parsed.success) {
-      setForgotResult({
-        ok: false,
-        message: parsed.error.issues[0]?.message ?? 'مقدار نامعتبر است',
-      });
+    if (!forgotOtpSent) {
+      const parsed = forgotPasswordSchema.safeParse({ identifier: forgotIdentifier });
+      if (!parsed.success) {
+        setForgotResult({
+          ok: false,
+          message: parsed.error.issues[0]?.message ?? 'مقدار نامعتبر است',
+        });
+        return;
+      }
+      const reqRes = authService.requestPasswordReset(parsed.data.identifier);
+      if (!reqRes.ok) {
+        setForgotResult(reqRes);
+        return;
+      }
+      const smsRes = await smsService.sendOtp(parsed.data.identifier, 'reset');
+      if (!smsRes.ok) {
+        setForgotResult({ ok: false, message: smsRes.message });
+        return;
+      }
+      setForgotOtpSent(true);
+      setForgotOtpHint(smsRes.demoCodeHint ?? null);
+      setForgotResult({ ok: true, message: `${reqRes.message} ${smsRes.message}` });
       return;
     }
-    setForgotResult(authService.requestPasswordReset(parsed.data.identifier));
+
+    const verifyRes = await smsService.verifyOtp(forgotIdentifier, forgotOtpCode);
+    if (!verifyRes.ok) {
+      setForgotResult({ ok: false, message: verifyRes.message });
+      return;
+    }
+    setForgotVerified(true);
+    setForgotResult({
+      ok: true,
+      message: 'کد پیامک تأیید شد. لینک تغییر رمز عبور برای حساب شما آماده است.',
+    });
+  };
+
+  const handleSendLoginOtp = async () => {
+    setError('');
+    setOtpMessage(null);
+    setOtpBusy(true);
+    const res = await smsService.sendOtp(otpMobile, 'login');
+    setOtpBusy(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    setOtpSent(true);
+    setOtpHint(res.demoCodeHint ?? null);
+    setOtpMessage(res.message);
+  };
+
+  const handleOtpLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!otpSent) {
+      await handleSendLoginOtp();
+      return;
+    }
+    setOtpBusy(true);
+    const verifyRes = await smsService.verifyOtp(otpMobile, otpCode);
+    setOtpBusy(false);
+    if (!verifyRes.ok) {
+      setError(verifyRes.message);
+      return;
+    }
+    const loginErr = onLogin(otpMobile);
+    setError(loginErr ?? '');
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -91,76 +162,196 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
                 </p>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                <div>
-                  <label
-                    htmlFor="login-identifier"
-                    className="mb-1.5 block text-xs font-semibold text-slate-700"
-                  >
-                    نام کاربری، ایمیل یا شماره تلفن
-                  </label>
-                  <div className="relative">
-                    <UserRound className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="login-identifier"
-                      type="text"
-                      dir="ltr"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="a.radmehr / name@avin-pharma.example / 0912..."
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="login-password"
-                    className="mb-1.5 block text-xs font-semibold text-slate-700"
-                  >
-                    رمز عبور
-                  </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      id="login-password"
-                      type="password"
-                      dir="ltr"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
-                      className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
-                    />
-                  </div>
-                  <div className="mt-1.5 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setForgotIdentifier(identifier);
-                        setForgotResult(null);
-                        setForgotOpen(true);
-                      }}
-                      className="text-[11px] font-semibold text-blue-900 hover:underline"
-                    >
-                      فراموشی رمز عبور؟
-                    </button>
-                  </div>
-                </div>
-
-                {error && (
-                  <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700 ring-1 ring-red-200">
-                    {error}
-                  </p>
-                )}
-
+              <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
                 <button
-                  type="submit"
-                  className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-slate-900 to-blue-900 text-sm font-bold text-white shadow-md shadow-blue-950/20 transition hover:from-blue-950 hover:to-blue-800"
+                  type="button"
+                  onClick={() => {
+                    setLoginMode('password');
+                    setError('');
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    loginMode === 'password'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
                 >
-                  <span>ورود به سامانه</span>
-                  <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
+                  رمز عبور
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode('otp');
+                    setError('');
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    loginMode === 'otp'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  ورود با رمز یک‌بارمصرف (پیامک)
+                </button>
+              </div>
+
+              {loginMode === 'password' ? (
+                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                  <div>
+                    <label
+                      htmlFor="login-identifier"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
+                      نام کاربری، ایمیل یا شماره تلفن
+                    </label>
+                    <div className="relative">
+                      <UserRound className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="login-identifier"
+                        type="text"
+                        dir="ltr"
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        placeholder="a.radmehr / name@avin-pharma.example / 0912..."
+                        className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="login-password"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
+                      رمز عبور
+                    </label>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="login-password"
+                        type="password"
+                        dir="ltr"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
+                      />
+                    </div>
+                    <div className="mt-1.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setForgotIdentifier(identifier);
+                          setForgotOtpSent(false);
+                          setForgotOtpCode('');
+                          setForgotOtpHint(null);
+                          setForgotVerified(false);
+                          setForgotResult(null);
+                          setForgotOpen(true);
+                        }}
+                        className="text-[11px] font-semibold text-blue-900 hover:underline"
+                      >
+                        فراموشی رمز عبور؟
+                      </button>
+                    </div>
+                  </div>
+
+                  {error && (
+                    <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700 ring-1 ring-red-200">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-slate-900 to-blue-900 text-sm font-bold text-white shadow-md shadow-blue-950/20 transition hover:from-blue-950 hover:to-blue-800"
+                  >
+                    <span>ورود به سامانه</span>
+                    <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={(e) => void handleOtpLoginSubmit(e)} className="space-y-4" noValidate>
+                  <div>
+                    <label
+                      htmlFor="login-otp-mobile"
+                      className="mb-1.5 block text-xs font-semibold text-slate-700"
+                    >
+                      شماره تلفن همراه
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="login-otp-mobile"
+                        type="tel"
+                        dir="ltr"
+                        value={otpMobile}
+                        onChange={(e) => {
+                          setOtpMobile(e.target.value);
+                          setOtpSent(false);
+                          setOtpCode('');
+                        }}
+                        placeholder="09120001001"
+                        className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={otpBusy}
+                        onClick={() => void handleSendLoginOtp()}
+                        className="h-11 shrink-0 rounded-xl border border-blue-200 bg-sky-50 px-3 text-xs font-bold text-blue-900 transition hover:bg-sky-100 disabled:opacity-50"
+                      >
+                        {otpSent ? 'ارسال مجدد' : 'ارسال کد'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otpSent && (
+                    <div>
+                      <label
+                        htmlFor="login-otp-code"
+                        className="mb-1.5 block text-xs font-semibold text-slate-700"
+                      >
+                        کد تأیید ۶ رقمی
+                      </label>
+                      <input
+                        id="login-otp-code"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        dir="ltr"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        placeholder="123456"
+                        className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-center font-mono text-sm font-bold tracking-[0.35em] text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white"
+                      />
+                      {otpHint && (
+                        <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                          کد آزمایشی: <span className="font-mono font-bold">{otpHint}</span> —
+                          درگاه پیامک واقعی در فاز ۲ به سرور متصل می‌شود.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {otpMessage && !error && (
+                    <p className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+                      {otpMessage}
+                    </p>
+                  )}
+
+                  {error && (
+                    <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-700 ring-1 ring-red-200">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={otpBusy}
+                    className="group flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-slate-900 to-blue-900 text-sm font-bold text-white shadow-md shadow-blue-950/20 transition hover:from-blue-950 hover:to-blue-800 disabled:opacity-50"
+                  >
+                    <span>{otpSent ? 'تأیید و ورود به سامانه' : 'ارسال کد تأیید'}</span>
+                    <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />
+                  </button>
+                </form>
+              )}
 
               <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-5 text-slate-500">
                 دستیارهای هوش مصنوعی، کارتابل تردد و رزومه‌بانک صرفاً پس از احراز هویت در دسترس
@@ -294,7 +485,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
         subtitle="نام کاربری، ایمیل سازمانی یا شماره تلفن خود را وارد کنید"
         maxWidthClass="max-w-md"
       >
-        <form onSubmit={handleForgotSubmit} className="space-y-4" noValidate>
+        <form onSubmit={(e) => void handleForgotSubmit(e)} className="space-y-4" noValidate>
           <div>
             <label
               htmlFor="forgot-identifier"
@@ -306,12 +497,45 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
               id="forgot-identifier"
               type="text"
               dir="ltr"
+              disabled={forgotOtpSent && !forgotVerified}
               value={forgotIdentifier}
-              onChange={(e) => setForgotIdentifier(e.target.value)}
+              onChange={(e) => {
+                setForgotIdentifier(e.target.value);
+                setForgotOtpSent(false);
+                setForgotVerified(false);
+              }}
               placeholder="a.radmehr / email / 0912..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white disabled:opacity-60"
             />
           </div>
+
+          {forgotOtpSent && !forgotVerified && (
+            <div>
+              <label
+                htmlFor="forgot-otp-code"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                کد تأیید ۶ رقمی (پیامک)
+              </label>
+              <input
+                id="forgot-otp-code"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                dir="ltr"
+                value={forgotOtpCode}
+                onChange={(e) => setForgotOtpCode(e.target.value)}
+                placeholder="123456"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-center font-mono text-sm font-bold tracking-[0.35em] outline-none focus:border-blue-900 focus:bg-white"
+              />
+              {forgotOtpHint && (
+                <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                  کد آزمایشی: <span className="font-mono font-bold">{forgotOtpHint}</span> — درگاه
+                  پیامک واقعی در فاز ۲ به سرور متصل می‌شود.
+                </p>
+              )}
+            </div>
+          )}
 
           {forgotResult && (
             <div
@@ -324,8 +548,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
               <p className="font-bold">{forgotResult.message}</p>
               {forgotResult.ok && (
                 <p className="mt-1 text-[11px] opacity-85">
-                  پیش‌نمایش: ارسال واقعی کد یک‌بارمصرف (OTP) از طریق پیامک یا ایمیل در فاز ۲ به سرور
-                  متصل می‌شود.
+                  درگاه پیامک زنده (کاوه‌نگار / ملی‌پیامک) در فاز ۲ سمت سرور متصل خواهد شد.
                 </p>
               )}
             </div>
@@ -339,12 +562,14 @@ export function LoginPage({ companies, drugPortfolio, onLogin }: LoginPageProps)
             >
               بستن
             </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-900"
-            >
-              ارسال درخواست بازیابی
-            </button>
+            {!forgotVerified && (
+              <button
+                type="submit"
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-blue-900"
+              >
+                {forgotOtpSent ? 'تأیید کد ۶ رقمی' : 'ارسال کد بازیابی'}
+              </button>
+            )}
           </div>
         </form>
       </Modal>

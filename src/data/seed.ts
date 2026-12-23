@@ -148,7 +148,7 @@ export function createSeedDatabase(): PortalDatabase {
       {
         id: 'dept-ad-exec',
         companyId: 'avin-darou',
-        name: 'مدیریت عامل و ستاد گروه',
+        name: 'دفتر مدیریت عامل',
         code: 'AD-EXEC',
         description:
           'راهبری کلان، هماهنگی بین‌شرکتی و نظارت بر تحقق اهداف استراتژیک گروه دارویی اوین.',

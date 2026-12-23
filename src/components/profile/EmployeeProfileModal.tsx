@@ -15,8 +15,9 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { Company, Department, Employee } from '../../types';
+import type { Company, Department, Employee, UserRole } from '../../types';
 import { orgService } from '../../services/orgService';
+import { ROLE_LABELS } from '../../utils/permissions';
 import { safeMailtoHref, toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -28,6 +29,7 @@ interface EmployeeProfileModalProps {
   departments: Department[];
   employees: Employee[];
   currentUserId: string;
+  activeRole?: UserRole;
   onClose: () => void;
   onStartDirectChat: (employeeId: string) => void;
   onStartGroupChat: (employeeId: string) => void;
@@ -40,6 +42,7 @@ export function EmployeeProfileModal({
   departments,
   employees,
   currentUserId,
+  activeRole,
   onClose,
   onStartDirectChat,
   onStartGroupChat,
@@ -48,16 +51,39 @@ export function EmployeeProfileModal({
   const [newPost, setNewPost] = useState('');
   const [feedError, setFeedError] = useState('');
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [roleDraft, setRoleDraft] = useState<UserRole>(employee?.systemRole ?? 'employee');
+  const [roleFeedback, setRoleFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     setNewPost('');
     setFeedError('');
     setCommentDrafts({});
-  }, [employee?.id]);
+    setRoleDraft(employee?.systemRole ?? 'employee');
+    setRoleFeedback(null);
+  }, [employee?.id, employee?.systemRole]);
 
   if (!employee) return null;
 
   const isOwnProfile = employee.id === currentUserId;
+  const adminCount = employees.filter((e) => e.systemRole === 'admin').length;
+  const isLastAdmin = employee.systemRole === 'admin' && adminCount <= 1;
+  const canEditRole = activeRole === 'admin' && !isLastAdmin;
+
+  const handleSaveRole = () => {
+    if (!activeRole) return;
+    try {
+      orgService.updateEmployeeRole(employee.id, roleDraft, activeRole);
+      setRoleFeedback({
+        ok: true,
+        text: `سطح دسترسی به «${ROLE_LABELS[roleDraft]}» تغییر یافت.`,
+      });
+    } catch (err) {
+      setRoleFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'خطا در تغییر سطح دسترسی.',
+      });
+    }
+  };
 
   const handlePublishPost = () => {
     try {
@@ -108,9 +134,24 @@ export function EmployeeProfileModal({
                     className="ring-4 ring-white"
                   />
                   <div className="pb-1">
-                    <h4 className="text-base font-bold text-slate-900 sm:text-lg">
-                      {employee.fullName}
-                    </h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-base font-bold text-slate-900 sm:text-lg">
+                        {employee.fullName}
+                      </h4>
+                      <Badge
+                        tone={
+                          employee.systemRole === 'admin'
+                            ? 'navy'
+                            : employee.systemRole === 'hr'
+                              ? 'sage'
+                              : employee.systemRole === 'manager'
+                                ? 'amber'
+                                : 'slate'
+                        }
+                      >
+                        {ROLE_LABELS[employee.systemRole]}
+                      </Badge>
+                    </div>
                     <p className="text-xs font-medium text-slate-600">{employee.primaryTitle}</p>
                     <span dir="ltr" className="font-mono text-[11px] font-semibold text-blue-900">
                       @{employee.handle}
@@ -159,6 +200,46 @@ export function EmployeeProfileModal({
               </div>
 
               <p className="mt-3 text-xs leading-6 text-slate-600">{employee.bio}</p>
+
+              {canEditRole && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2">
+                  <span className="text-[11px] font-semibold text-slate-700">
+                    تغییر سطح دسترسی:
+                  </span>
+                  <select
+                    value={roleDraft}
+                    onChange={(e) => {
+                      setRoleDraft(e.target.value as UserRole);
+                      setRoleFeedback(null);
+                    }}
+                    aria-label="تغییر سطح دسترسی همکار"
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none focus:border-blue-900"
+                  >
+                    {(Object.keys(ROLE_LABELS) as UserRole[]).map((role) => (
+                      <option key={role} value={role}>
+                        {ROLE_LABELS[role]}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={roleDraft === employee.systemRole}
+                    onClick={handleSaveRole}
+                    className="h-8 rounded-lg bg-slate-900 px-3 text-[11px] font-bold text-white transition hover:bg-blue-900 disabled:opacity-40"
+                  >
+                    ذخیره
+                  </button>
+                  {roleFeedback && (
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        roleFeedback.ok ? 'text-emerald-700' : 'text-red-700'
+                      }`}
+                    >
+                      {roleFeedback.text}
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
                 <span className="inline-flex items-center gap-1">

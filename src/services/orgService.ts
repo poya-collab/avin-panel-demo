@@ -311,6 +311,30 @@ export const orgService = {
     }));
   },
 
+  updateEmployeeRole(employeeId: string, nextRole: UserRole, actorRole: UserRole): void {
+    if (actorRole !== 'admin') {
+      throw new Error('فقط مدیر سیستم مجاز به تغییر سطح دسترسی همکاران است.');
+    }
+    const db = dataStore.getState();
+    const target = db.employees.find((e) => e.id === employeeId);
+    if (!target) {
+      throw new Error('همکار مورد نظر یافت نشد.');
+    }
+    if (target.systemRole === nextRole) return;
+    if (target.systemRole === 'admin' && nextRole !== 'admin') {
+      const adminCount = db.employees.filter((e) => e.systemRole === 'admin').length;
+      if (adminCount <= 1) {
+        throw new Error('امکان تغییر سطح دسترسی آخرین مدیر سیستم فعال وجود ندارد.');
+      }
+    }
+    dataStore.update((current) => ({
+      ...current,
+      employees: current.employees.map((emp) =>
+        emp.id === employeeId ? { ...emp, systemRole: nextRole } : emp,
+      ),
+    }));
+  },
+
   setEmployeePermissionOverride(
     employeeId: string,
     permission: import('../types').PermissionKey,

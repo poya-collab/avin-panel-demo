@@ -392,6 +392,7 @@ export function App() {
         departments={db.departments}
         employees={db.employees}
         currentUserId={currentUser.id}
+        activeRole={session.role}
         onClose={() => setProfileModalEmployeeId(null)}
         onStartDirectChat={handleStartDirectChat}
         onStartGroupChat={handleStartGroupChat}

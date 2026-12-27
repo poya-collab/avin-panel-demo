@@ -2,6 +2,7 @@ import type {
   AttendanceIntegrationConfig,
   AttendanceRequest,
   AttendanceRequestStatus,
+  Department,
   Employee,
   UserRole,
 } from '../types';
@@ -33,6 +34,49 @@ const DEFAULT_CONFIG: AttendanceIntegrationConfig = {
   apiKey: '',
   enabled: false,
 };
+
+export function getDirectReportIds(
+  actorId: string,
+  employees: Employee[],
+  departments: Department[],
+): Set<string> {
+  const headedDeptIds = new Set(
+    departments.filter((d) => d.headEmployeeId === actorId).map((d) => d.id),
+  );
+  return new Set(
+    employees
+      .filter(
+        (e) =>
+          e.id !== actorId &&
+          (e.managerId === actorId || e.memberships.some((m) => headedDeptIds.has(m.departmentId))),
+      )
+      .map((e) => e.id),
+  );
+}
+
+export function isGlobalAttendanceApprover(actor: Employee, activeRole: UserRole): boolean {
+  return (
+    activeRole === 'admin' || activeRole === 'hr' || /مدیرعامل|مدیر عامل/.test(actor.primaryTitle)
+  );
+}
+
+/**
+ * Shared single source of truth used by both AttendancePage UI and
+ * attendanceService.reviewRequest so UI buttons never appear when the service would reject.
+ */
+export function canApproveRequest(
+  actor: Employee,
+  activeRole: UserRole,
+  request: AttendanceRequest,
+  employees: Employee[],
+  departments: Department[],
+): boolean {
+  if (request.employeeId === actor.id) return false;
+  if (isGlobalAttendanceApprover(actor, activeRole)) return true;
+  const directReports = getDirectReportIds(actor.id, employees, departments);
+  if (directReports.has(request.employeeId)) return true;
+  return canReviewAttendance(activeRole, actor.permissionOverrides);
+}
 
 export const attendanceService = {
   addRequest(input: AttendanceRequestInput, employee: Employee): AttendanceRequest {
@@ -71,15 +115,48 @@ export const attendanceService = {
     reviewerId?: string,
     overrides?: PermissionOverrides,
   ): void {
-    if (!canReviewAttendance(activeRole, overrides)) {
-      throw new Error('فقط مدیران و منابع انسانی مجاز به تأیید یا رد درخواست‌ها هستند.');
-    }
     const todayDisplay = formatJalaliDisplay(formatJalaliKey(getTodayJalali()));
     const dbSnapshot = dataStore.getState();
     const targetCheck = dbSnapshot.attendanceRequests.find((r) => r.id === id);
     if (!targetCheck) return;
     if (reviewerId && targetCheck.employeeId === reviewerId) {
       throw new Error('تأیید یا رد درخواست مرخصی توسط خود متقاضی مجاز نیست.');
+    }
+
+    const reviewerEmployee = reviewerId
+      ? dbSnapshot.employees.find((e) => e.id === reviewerId)
+      : undefined;
+    const allowed = reviewerEmployee
+      ? canApproveRequest(
+          {
+            ...reviewerEmployee,
+            permissionOverrides: overrides ?? reviewerEmployee.permissionOverrides,
+          },
+          activeRole,
+          targetCheck,
+          dbSnapshot.employees,
+          dbSnapshot.departments,
+        )
+      : canReviewAttendance(activeRole, overrides);
+    if (!allowed) {
+      throw new Error(
+        'فقط مدیر مستقیم، مدیران یا منابع انسانی مجاز به تأیید یا رد این درخواست هستند.',
+      );
+    }
+
+    // B1: Reject approving daily leave when remaining balance is insufficient instead of clamping to 0
+    if (
+      targetCheck.type === 'مرخصی روزانه' &&
+      targetCheck.status !== 'approved' &&
+      nextStatus === 'approved'
+    ) {
+      const daysNeeded = jalaliDaysBetween(targetCheck.startDateJalali, targetCheck.endDateJalali);
+      const targetEmp = dbSnapshot.employees.find((e) => e.id === targetCheck.employeeId);
+      if (targetEmp && targetEmp.leaveBalanceDays < daysNeeded) {
+        throw new Error(
+          `مانده مرخصی همکار (${targetEmp.leaveBalanceDays} روز) برای تأیید این درخواست (${daysNeeded} روز) کافی نیست.`,
+        );
+      }
     }
 
     dataStore.update((db) => {
@@ -113,7 +190,7 @@ export const attendanceService = {
           leaveDelta !== 0
             ? db.employees.map((e) =>
                 e.id === target.employeeId
-                  ? { ...e, leaveBalanceDays: Math.max(0, e.leaveBalanceDays + leaveDelta) }
+                  ? { ...e, leaveBalanceDays: e.leaveBalanceDays + leaveDelta }
                   : e,
               )
             : db.employees,

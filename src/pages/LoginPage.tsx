@@ -31,7 +31,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
   const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
   const [identifier, setIdentifier] = useState('p.khadish');
   const [password, setPassword] = useState(DEMO_DEFAULT_PASSWORD);
-  const [otpMobile, setOtpMobile] = useState('09361706113');
+  const [otpMobile, setOtpMobile] = useState('09120000001');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpHint, setOtpHint] = useState<string | null>(null);
@@ -189,10 +189,15 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
           <div className="w-full max-w-md animate-fade-up">
             <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-7">
               <div className="mb-5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  پورتال رسمی سازمانی
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    پورتال رسمی سازمانی
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200/80">
+                    نسخه دمو — داده‌های نمایشی
+                  </span>
+                </div>
                 <h2 className="mt-3 text-xl font-bold text-slate-900">ورود به سامانه</h2>
                 <p className="mt-1 text-xs text-slate-500">
                   با نام کاربری، ایمیل شرکتی یا شماره تلفن خود وارد شوید.

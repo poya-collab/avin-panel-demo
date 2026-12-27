@@ -133,10 +133,18 @@ export function EmployeeProfileModal({
     return toPersianDigits(md);
   })();
 
+  const PUBLIC_CUSTOM_FIELD_ALLOWLIST = new Set([
+    'شماره پرسنلی',
+    'مدرک تحصیلی',
+    'واحد سازمانی (خام)',
+  ]);
+  const canViewAllCustomFields = isOwnProfile || canEditMemberships;
   const customFieldEntries = Object.entries(employee.customFields ?? {}).filter(([k, v]) => {
     const cleanKey = k.trim().toLowerCase();
     if (cleanKey === 'ردیف' || cleanKey === 'شماره ردیف' || cleanKey === 'row') return false;
-    return v != null && String(v).trim() !== '';
+    if (v == null || String(v).trim() === '') return false;
+    if (!canViewAllCustomFields && !PUBLIC_CUSTOM_FIELD_ALLOWLIST.has(k.trim())) return false;
+    return true;
   });
 
   const extDisplay = [

@@ -18,7 +18,7 @@ import { formatTodayIso } from '../utils/persian';
 const EMPLOYEE_EXTRAS: Record<string, Partial<Employee>> = {
   'emp-01': {
     handle: 'p.khadish',
-    mobilePhone: '09361706113',
+    mobilePhone: '09120000001',
     avatarStyle: 0,
     directPhone: '۰۲۱-۸۸۷۷۱۱۰۱',
     linkedinUrl: 'https://www.linkedin.com',

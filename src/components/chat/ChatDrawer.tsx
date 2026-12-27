@@ -302,8 +302,8 @@ export function ChatDrawer({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-50"
-              title="پیوست فایل"
-              aria-label="پیوست فایل"
+              title="شبیه‌سازی دمو (فقط نام فایل ثبت می‌شود)"
+              aria-label="شبیه‌سازی دمو (فقط نام فایل ثبت می‌شود)"
             >
               <Paperclip className="h-4 w-4" />
             </button>

@@ -163,7 +163,7 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
       setLastTestOk(tested.lastTestOk);
       setConfigMsg({
         type: 'ok',
-        text: `تست شبیه‌سازی‌شده اتصال با ${AI_PROVIDER_DEFAULTS[provider].label} انجام شد (پیش‌نمایش — اتصال واقعی سرور در فاز ۲).`,
+        text: `شبیه‌سازی دمو (اتصال واقعی در نسخه سرور): بررسی پیکربندی ${AI_PROVIDER_DEFAULTS[provider].label} انجام شد.`,
       });
     } catch (err) {
       setLastTestOk(false);
@@ -432,7 +432,8 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
                     className={`h-3.5 w-3.5 ${lastTestOk ? 'text-emerald-600' : 'text-red-600'}`}
                   />
                   <span className="text-slate-600">
-                    آخرین بررسی اتصال: {lastTestedAt} ({lastTestOk ? 'موفق' : 'ناموفق'})
+                    آخرین بررسی (شبیه‌سازی دمو): {lastTestedAt} ({lastTestOk ? 'موفق' : 'ناموفق'}) —
+                    اتصال واقعی در نسخه سرور
                   </span>
                 </div>
               )}
@@ -461,7 +462,7 @@ export function AiHubPage({ db, activeRole, permissionOverrides, onNotify }: AiH
                   onClick={handleTestConnection}
                   className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-blue-900 hover:bg-sky-50"
                 >
-                  تست اتصال
+                  تست اتصال (شبیه‌سازی دمو)
                 </button>
               </div>
             </form>

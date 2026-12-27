@@ -1,5 +1,23 @@
 import { z } from 'zod';
+import { getJalaliMonthMeta } from './jalali';
 import { normalizePhoneDigits, toEnglishDigits } from './persian';
+
+function isValidJalaliDateKey(value: string): boolean {
+  const match = /^(14\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const { daysInMonth } = getJalaliMonthMeta(year, month);
+  return day >= 1 && day <= daysInMonth;
+}
+
+const STRICT_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function timeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
 
 const companyIdSchema = z.string().trim().min(2, 'انتخاب شرکت الزامی است').max(48);
 const userRoleEnum = z.enum(['admin', 'manager', 'hr', 'employee']);
@@ -397,39 +415,48 @@ export const attendanceRequestSchema = z
         (v) => (typeof v === 'string' ? toEnglishDigits(v).trim().replace(/\//g, '-') : v),
         z.string(),
       )
-      .pipe(
-        z
-          .string()
-          .regex(
-            /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
-            'تاریخ شروع شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
-          ),
+      .refine(
+        isValidJalaliDateKey,
+        'تاریخ شروع شمسی نامعتبر است (مثلاً 1405-10-05؛ روز ۳۱ برای نیمه دوم سال مجاز نیست)',
       ),
     endDateJalali: z
       .preprocess(
         (v) => (typeof v === 'string' ? toEnglishDigits(v).trim().replace(/\//g, '-') : v),
         z.string(),
       )
-      .pipe(
-        z
-          .string()
-          .regex(
-            /^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/,
-            'تاریخ پایان شمسی معتبر وارد کنید (مثلاً 1405-10-05)',
-          ),
+      .refine(
+        isValidJalaliDateKey,
+        'تاریخ پایان شمسی نامعتبر است (مثلاً 1405-10-05؛ روز ۳۱ برای نیمه دوم سال مجاز نیست)',
       ),
     startTime: z
       .preprocess(normalizedNumericString, z.string().optional())
-      .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت شروع معتبر وارد کنید (مثلاً 08:30)'),
+      .refine(
+        (v) => !v || STRICT_TIME_RE.test(v),
+        'ساعت شروع معتبر وارد کنید (فرمت ۲۴ ساعته 00:00 تا 23:59)',
+      ),
     endTime: z
       .preprocess(normalizedNumericString, z.string().optional())
-      .refine((v) => !v || /^\d{1,2}:\d{2}$/.test(v), 'ساعت پایان معتبر وارد کنید (مثلاً 11:00)'),
+      .refine(
+        (v) => !v || STRICT_TIME_RE.test(v),
+        'ساعت پایان معتبر وارد کنید (فرمت ۲۴ ساعته 00:00 تا 23:59)',
+      ),
     reason: z.string().trim().min(4, 'توضیح یا دلیل درخواست حداقل ۴ کاراکتر است').max(400),
   })
   .refine((d) => d.endDateJalali >= d.startDateJalali, {
     message: 'تاریخ پایان نمی‌تواند قبل از تاریخ شروع باشد.',
     path: ['endDateJalali'],
-  });
+  })
+  .refine(
+    (d) => {
+      if (d.type !== 'مرخصی ساعتی' && d.type !== 'اصلاح تردد') return true;
+      if (!d.startTime || !d.endTime) return false;
+      return timeToMinutes(d.endTime) > timeToMinutes(d.startTime);
+    },
+    {
+      message: 'برای درخواست ساعتی، ساعت پایان باید بعد از ساعت شروع باشد.',
+      path: ['endTime'],
+    },
+  );
 
 export const attendanceIntegrationSchema = z.object({
   vendor: z.enum(['پگاه‌سیستم', 'علم و صنعت', 'چارگون', 'کسرا', 'سفارشی / API']),

@@ -22,9 +22,14 @@ import type {
   PortalDatabase,
   UserRole,
 } from '../types';
-import { attendanceService } from '../services/attendanceService';
+import {
+  attendanceService,
+  canApproveRequest,
+  getDirectReportIds,
+  isGlobalAttendanceApprover,
+} from '../services/attendanceService';
 import { formatJalaliKey, getTodayJalali } from '../utils/jalali';
-import { canConfigureAttendance, canReviewAttendance } from '../utils/permissions';
+import { canConfigureAttendance } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import {
   attendanceIntegrationSchema,
@@ -63,29 +68,20 @@ const STATUS_META: Record<
 
 export function AttendancePage({ db, currentUser, activeRole, onNotify }: AttendancePageProps) {
   const overrides = currentUser.permissionOverrides;
-  const isCeoTitle = /مدیرعامل|مدیر عامل/.test(currentUser.primaryTitle);
-  const isGlobalApprover = activeRole === 'admin' || activeRole === 'hr' || isCeoTitle;
+  const isGlobalApprover = isGlobalAttendanceApprover(currentUser, activeRole);
+  const directReportIds = getDirectReportIds(currentUser.id, db.employees, db.departments);
 
-  // Direct reports = employees whose managerId is currentUser OR who belong to a department headed by currentUser
-  const headedDeptIds = new Set(
-    db.departments.filter((d) => d.headEmployeeId === currentUser.id).map((d) => d.id),
+  // Use shared `canApproveRequest` logic so approval tab & buttons match service enforcement
+  const scopedApprovalRequests = db.attendanceRequests.filter(
+    (r) =>
+      r.employeeId !== currentUser.id && (isGlobalApprover || directReportIds.has(r.employeeId)),
   );
-  const directReportIds = new Set(
-    db.employees
-      .filter(
-        (e) =>
-          e.id !== currentUser.id &&
-          (e.managerId === currentUser.id ||
-            e.memberships.some((m) => headedDeptIds.has(m.departmentId))),
-      )
-      .map((e) => e.id),
-  );
-
-  // Regular employees with no direct reports never see the approval inbox tab
   const canReview =
     isGlobalApprover ||
-    (canReviewAttendance(activeRole, overrides) && directReportIds.size > 0) ||
-    directReportIds.size > 0;
+    directReportIds.size > 0 ||
+    db.attendanceRequests.some((r) =>
+      canApproveRequest(currentUser, activeRole, r, db.employees, db.departments),
+    );
   const canConfig = canConfigureAttendance(activeRole, overrides);
   const todayKey = formatJalaliKey(getTodayJalali());
 
@@ -153,9 +149,6 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
     return true;
   });
 
-  const scopedApprovalRequests = db.attendanceRequests.filter((r) =>
-    isGlobalApprover ? true : directReportIds.has(r.employeeId),
-  );
   const approvalQueue = scopedApprovalRequests.filter((r) =>
     statusFilter === 'all' ? true : r.status === statusFilter,
   );

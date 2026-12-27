@@ -23,6 +23,7 @@ import { jalaliKeyToIsoDate } from '../utils/jalali';
 import {
   canAccessDataImport,
   canAccessResumeBank,
+  canManageOrgStructure,
   type PermissionOverrides,
 } from '../utils/permissions';
 import {
@@ -1198,20 +1199,35 @@ export function ImportCenterPage({
             null;
 
           if (mergeId) {
-            orgService.mergeEmployeeData(mergeId, {
-              fullName: empPayload.fullName,
-              email: empPayload.email,
-              mobilePhone: empPayload.mobilePhone,
-              phoneExt: empPayload.phoneExt,
-              birthMonthDay: empPayload.birthMonthDay,
-              educationLevel: empPayload.educationLevel,
-              customFields: empPayload.customFields,
-            });
+            if (!canManageOrgStructure(activeRole, permissionOverrides)) {
+              throw new Error(
+                'فقط کاربران دارای مجوز مدیریت ساختار (org:manage) مجاز به ورود/ویرایش پرسنل هستند.',
+              );
+            }
+            orgService.mergeEmployeeData(
+              mergeId,
+              {
+                fullName: empPayload.fullName,
+                email: empPayload.email,
+                mobilePhone: empPayload.mobilePhone,
+                phoneExt: empPayload.phoneExt,
+                birthMonthDay: empPayload.birthMonthDay,
+                educationLevel: empPayload.educationLevel,
+                customFields: empPayload.customFields,
+              },
+              { actorRole: activeRole, actorOverrides: permissionOverrides, source: 'import' },
+            );
             if (matchKey) batchEmpByKey.set(matchKey, mergeId);
             if (pCode) batchEmpByCode.set(pCode, mergeId);
             if (emailLower) batchEmpByEmail.set(emailLower, mergeId);
             mergedCount += 1;
             return;
+          }
+
+          if (!canManageOrgStructure(activeRole, permissionOverrides)) {
+            throw new Error(
+              'فقط کاربران دارای مجوز مدیریت ساختار (org:manage) مجاز به ورود پرسنل جدید هستند.',
+            );
           }
 
           const autoDeptName =

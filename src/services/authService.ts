@@ -176,5 +176,12 @@ export const authService = {
 
   logout(): void {
     removeStorage(SESSION_KEY);
+    try {
+      window.sessionStorage.removeItem('avin_pharma_ai_config_v1');
+      window.sessionStorage.removeItem('avin_attendance_integration_v1');
+      window.sessionStorage.removeItem(DEMO_PW_OVERRIDES_KEY);
+    } catch {
+      // Ignore sessionStorage restrictions
+    }
   },
 };

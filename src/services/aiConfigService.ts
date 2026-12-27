@@ -71,6 +71,7 @@ export const aiConfigService = {
     return next;
   },
 
+  /** Simulated demo connection check (real LLM API connectivity runs via server proxy in Phase 2). */
   testConnection(
     input: AiConfigInput,
     actorRole: UserRole,
@@ -94,7 +95,7 @@ export const aiConfigService = {
     }
     if (!ok) {
       throw new Error(
-        'برای تست اتصال سرویس ابری، وارد کردن کلید API معتبر (حداقل ۸ کاراکتر) الزامی است.',
+        'شبیه‌سازی دمو (اتصال واقعی در نسخه سرور): برای بررسی فرمت تنظیمات، کلید API حداقل ۸ کاراکتر وارد کنید.',
       );
     }
     return tested;

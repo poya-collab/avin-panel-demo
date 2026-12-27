@@ -8,8 +8,12 @@ import type {
   StoredFile,
   UserRole,
 } from '../types';
-import { canAssignRole } from '../utils/permissions';
-import { formatTimeNowFa, generateId } from '../utils/persian';
+import {
+  canAssignRole,
+  canManageOrgStructure,
+  type PermissionOverrides,
+} from '../utils/permissions';
+import { formatTimeNowFa, generateId, normalizePhoneDigits } from '../utils/persian';
 import { buildEmployeeMatchKey, normalizePersianName } from '../utils/textNormalize';
 import {
   departmentSchema,
@@ -66,6 +70,24 @@ function assertUniqueHandle(handle: string, excludeEmployeeId?: string): void {
     );
   if (conflict) {
     throw new Error(`نام کاربری @${normalized} قبلاً توسط همکار دیگری ثبت شده است.`);
+  }
+}
+
+function assertUniqueMobile(mobilePhone?: string, excludeEmployeeId?: string): void {
+  const raw = (mobilePhone ?? '').trim();
+  if (!raw) return;
+  const normalized = normalizePhoneDigits(raw);
+  if (!normalized) return;
+  const conflict = dataStore
+    .getState()
+    .employees.find(
+      (e) =>
+        e.id !== excludeEmployeeId &&
+        Boolean(e.mobilePhone?.trim()) &&
+        normalizePhoneDigits(e.mobilePhone ?? '') === normalized,
+    );
+  if (conflict) {
+    throw new Error(`این شماره تلفن همراه قبلاً برای «${conflict.fullName}» ثبت شده است.`);
   }
 }
 
@@ -203,6 +225,7 @@ export const orgService = {
     const db = dataStore.getState();
     assertUniqueEmail(parsed.email);
     assertUniqueHandle(parsed.handle);
+    assertUniqueMobile(parsed.mobilePhone);
     assertValidMemberships(parsed.memberships, db.departments);
 
     const normalizedName = normalizePersianName(parsed.fullName);
@@ -272,6 +295,7 @@ export const orgService = {
     }
     assertUniqueEmail(parsed.email, id);
     assertUniqueHandle(parsed.handle, id);
+    assertUniqueMobile(parsed.mobilePhone, id);
     assertValidMemberships(parsed.memberships, db.departments);
 
     const normalizedName = normalizePersianName(parsed.fullName);
@@ -324,11 +348,36 @@ export const orgService = {
       educationLevel?: EducationLevel;
       customFields?: Record<string, string>;
     },
+    actorContext?: {
+      actorRole: UserRole;
+      actorOverrides?: PermissionOverrides;
+      source?: 'import' | 'manual';
+    },
   ): { employee: Employee; updatedFields: string[] } {
+    if (
+      actorContext &&
+      !canManageOrgStructure(actorContext.actorRole, actorContext.actorOverrides)
+    ) {
+      throw new Error('فقط مدیر سیستم و منابع انسانی مجاز به ویرایش یا ورود اطلاعات پرسنل هستند.');
+    }
     const db = dataStore.getState();
     const existing = db.employees.find((emp) => emp.id === id);
     if (!existing) {
       throw new Error('همکار مورد نظر برای ادغام یافت نشد.');
+    }
+
+    if (actorContext?.source === 'import' && existing.systemRole === 'admin') {
+      const incomingEmail = (patch.email ?? '').trim().toLowerCase();
+      const currentEmail = (existing.email ?? '').trim().toLowerCase();
+      const incomingMobile = (patch.mobilePhone ?? '').trim();
+      const currentMobile = (existing.mobilePhone ?? '').trim();
+      if (
+        (incomingEmail && incomingEmail !== currentEmail) ||
+        (incomingMobile &&
+          normalizePhoneDigits(incomingMobile) !== normalizePhoneDigits(currentMobile))
+      ) {
+        throw new Error('تغییر ایمیل یا شماره تلفن مدیر سیستم از طریق ورود اکسل مجاز نیست.');
+      }
     }
 
     const updatedFields: string[] = [];
@@ -362,6 +411,7 @@ export const orgService = {
     const nextMobile = patch.mobilePhone?.trim() || '';
     let mobileToSave = existing.mobilePhone;
     if (nextMobile && nextMobile !== existing.mobilePhone) {
+      assertUniqueMobile(nextMobile, id);
       mobileToSave = nextMobile;
       updatedFields.push('تلفن همراه');
     }

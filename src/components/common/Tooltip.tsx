@@ -1,4 +1,13 @@
-import { useId, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { Info } from 'lucide-react';
 
 interface TooltipProps {
@@ -9,10 +18,13 @@ interface TooltipProps {
   className?: string;
 }
 
+const GAP = 8;
+const VIEWPORT_MARGIN = 10;
+
 /**
- * Lightweight, accessible hover/focus tooltip for concise Persian UX hints.
- * Uses pure CSS transitions with a non-button wrapper so it can safely wrap
- * badges, headings, and buttons without nesting interactive elements.
+ * Portal-rendered, accessible hover/focus tooltip (`z-[9999]`, `position: fixed`).
+ * Escapes any sidebar, card, modal, or `overflow-hidden` stacking context and
+ * stays clamped inside the viewport.
  */
 export function Tooltip({
   text,
@@ -22,23 +34,107 @@ export function Tooltip({
   className = '',
 }: TooltipProps) {
   const id = useId();
-  const posClass = position === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
-  const alignClass =
-    align === 'start' ? 'right-0' : align === 'end' ? 'left-0' : 'left-1/2 -translate-x-1/2';
+  const triggerRef = useRef<HTMLSpanElement>(null);
+  const bubbleRef = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; ready: boolean }>({
+    top: -9999,
+    left: -9999,
+    ready: false,
+  });
+
+  const updatePosition = useCallback(() => {
+    const triggerEl = triggerRef.current;
+    const bubbleEl = bubbleRef.current;
+    if (!triggerEl || !bubbleEl) return;
+
+    const triggerRect = triggerEl.getBoundingClientRect();
+    const bubbleRect = bubbleEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // Horizontal alignment (RTL-aware: start = right edge, end = left edge)
+    let left: number;
+    if (align === 'start') {
+      left = triggerRect.right - bubbleRect.width;
+    } else if (align === 'end') {
+      left = triggerRect.left;
+    } else {
+      left = triggerRect.left + triggerRect.width / 2 - bubbleRect.width / 2;
+    }
+    left = Math.max(VIEWPORT_MARGIN, Math.min(vw - bubbleRect.width - VIEWPORT_MARGIN, left));
+
+    // Vertical placement with automatic flip when near viewport edge
+    const preferTop = position === 'top';
+    const topPos = triggerRect.top - bubbleRect.height - GAP;
+    const bottomPos = triggerRect.bottom + GAP;
+
+    let top: number;
+    if (preferTop) {
+      top = topPos >= VIEWPORT_MARGIN ? topPos : bottomPos;
+    } else {
+      top = bottomPos + bubbleRect.height <= vh - VIEWPORT_MARGIN ? bottomPos : topPos;
+    }
+    top = Math.max(VIEWPORT_MARGIN, Math.min(vh - bubbleRect.height - VIEWPORT_MARGIN, top));
+
+    setCoords({ top, left, ready: true });
+  }, [position, align]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, text, updatePosition]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleDismiss = () => setOpen(false);
+    window.addEventListener('scroll', handleDismiss, true);
+    window.addEventListener('resize', handleDismiss);
+    return () => {
+      window.removeEventListener('scroll', handleDismiss, true);
+      window.removeEventListener('resize', handleDismiss);
+    };
+  }, [open]);
 
   return (
-    <span className={`group/tip relative inline-flex items-center ${className}`}>
-      <span aria-describedby={id} className="inline-flex items-center">
+    <>
+      <span
+        ref={triggerRef}
+        aria-describedby={open ? id : undefined}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => {
+          setOpen(false);
+          setCoords((prev) => ({ ...prev, ready: false }));
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => {
+          setOpen(false);
+          setCoords((prev) => ({ ...prev, ready: false }));
+        }}
+        className={`inline-flex items-center ${className}`}
+      >
         {children}
       </span>
-      <span
-        id={id}
-        role="tooltip"
-        className={`pointer-events-none invisible absolute z-40 w-max max-w-[240px] rounded-xl bg-slate-900 px-3 py-1.5 text-right text-[11px] font-medium leading-5 text-white opacity-0 shadow-lg transition-all duration-150 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100 whitespace-normal ${posClass} ${alignClass}`}
-      >
-        {text}
-      </span>
-    </span>
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            ref={bubbleRef}
+            id={id}
+            role="tooltip"
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              visibility: coords.ready ? 'visible' : 'hidden',
+            }}
+            className="pointer-events-none z-[9999] w-max max-w-[260px] rounded-xl bg-slate-900 px-3 py-1.5 text-right text-[11px] font-medium leading-5 text-white shadow-xl ring-1 ring-white/10 whitespace-normal animate-fade-in"
+          >
+            {text}
+          </span>,
+          document.body,
+        )}
+    </>
   );
 }
 

@@ -1430,7 +1430,13 @@ export function OrgChartPage({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">مدیر مستقیم</label>
+              <label className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-700">
+                <span>مدیر مستقیم</span>
+                <InfoTooltip
+                  text="انتخاب تأییدکننده مستقیم درخواست‌های مرخصی و مأموریت این همکار"
+                  align="start"
+                />
+              </label>
               <select
                 value={empForm.managerId ?? ''}
                 onChange={(e) => setEmpForm({ ...empForm, managerId: e.target.value || null })}

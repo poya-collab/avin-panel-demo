@@ -63,9 +63,49 @@ const STATUS_META: Record<
 
 export function AttendancePage({ db, currentUser, activeRole, onNotify }: AttendancePageProps) {
   const overrides = currentUser.permissionOverrides;
-  const canReview = canReviewAttendance(activeRole, overrides);
+  const isCeoTitle = /مدیرعامل|مدیر عامل/.test(currentUser.primaryTitle);
+  const isGlobalApprover = activeRole === 'admin' || activeRole === 'hr' || isCeoTitle;
+
+  // Direct reports = employees whose managerId is currentUser OR who belong to a department headed by currentUser
+  const headedDeptIds = new Set(
+    db.departments.filter((d) => d.headEmployeeId === currentUser.id).map((d) => d.id),
+  );
+  const directReportIds = new Set(
+    db.employees
+      .filter(
+        (e) =>
+          e.id !== currentUser.id &&
+          (e.managerId === currentUser.id ||
+            e.memberships.some((m) => headedDeptIds.has(m.departmentId))),
+      )
+      .map((e) => e.id),
+  );
+
+  // Regular employees with no direct reports never see the approval inbox tab
+  const canReview =
+    isGlobalApprover ||
+    (canReviewAttendance(activeRole, overrides) && directReportIds.size > 0) ||
+    directReportIds.size > 0;
   const canConfig = canConfigureAttendance(activeRole, overrides);
   const todayKey = formatJalaliKey(getTodayJalali());
+
+  // Resolve current user's direct approver (explicit managerId -> primary department head)
+  const directApprover = (() => {
+    if (currentUser.managerId && currentUser.managerId !== currentUser.id) {
+      const explicit = db.employees.find((e) => e.id === currentUser.managerId);
+      if (explicit) return explicit;
+    }
+    const primaryMembership =
+      currentUser.memberships.find((m) => m.isPrimary) ?? currentUser.memberships[0];
+    if (primaryMembership) {
+      const dept = db.departments.find((d) => d.id === primaryMembership.departmentId);
+      if (dept?.headEmployeeId && dept.headEmployeeId !== currentUser.id) {
+        const head = db.employees.find((e) => e.id === dept.headEmployeeId);
+        if (head) return head;
+      }
+    }
+    return undefined;
+  })();
 
   const [tab, setTab] = useState<'overview' | 'approvals' | 'integration'>('overview');
   const [statusFilter, setStatusFilter] = useState<AttendanceRequestStatus | 'all'>('all');
@@ -113,10 +153,13 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
     return true;
   });
 
-  const approvalQueue = db.attendanceRequests.filter((r) =>
+  const scopedApprovalRequests = db.attendanceRequests.filter((r) =>
+    isGlobalApprover ? true : directReportIds.has(r.employeeId),
+  );
+  const approvalQueue = scopedApprovalRequests.filter((r) =>
     statusFilter === 'all' ? true : r.status === statusFilter,
   );
-  const pendingCount = db.attendanceRequests.filter((r) => r.status === 'pending').length;
+  const pendingCount = scopedApprovalRequests.filter((r) => r.status === 'pending').length;
 
   // Visual analytics metrics
   const annualQuota = 26;
@@ -599,6 +642,21 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
             <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-4">
               <h2 className="text-sm font-bold text-slate-900">ثبت درخواست جدید</h2>
               <p className="mt-0.5 text-xs text-slate-500">مرخصی، مأموریت یا اصلاح تردد</p>
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-[11px] text-blue-950">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-blue-900" />
+                <span className="truncate">
+                  تأییدکننده مستقیم:{' '}
+                  {directApprover ? (
+                    <strong className="font-bold">
+                      {directApprover.fullName} — {directApprover.primaryTitle}
+                    </strong>
+                  ) : (
+                    <span className="font-medium text-slate-500">
+                      تعیین نشده (ارجاع به منابع انسانی / مدیر سیستم)
+                    </span>
+                  )}
+                </span>
+              </div>
 
               <form onSubmit={handleCreateRequest} className="mt-4 space-y-3" noValidate>
                 <div>

@@ -31,6 +31,7 @@ import {
   attendanceRequestSchema,
   type AttendanceRequestInput,
 } from '../utils/schemas';
+import { InfoTooltip, Tooltip } from '../components/common/Tooltip';
 import { Badge } from '../components/ui/Badge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -223,7 +224,13 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500">ساعات کارکرد ماه</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+              <span>ساعات کارکرد ماه</span>
+              <InfoTooltip
+                text="مجموع ساعات حضور ثبت‌شده در ماه جاری نسبت به ساعت موظفی"
+                align="start"
+              />
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 text-blue-900">
               <Clock className="h-4 w-4" />
             </span>
@@ -240,7 +247,13 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
 
         <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-800">اضافه‌کاری ثبت‌شده</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
+              <span>اضافه‌کاری ثبت‌شده</span>
+              <InfoTooltip
+                text="ساعات کار مازاد بر برنامه موظفی پس از تأیید مدیر مستقیم"
+                iconClassName="h-3.5 w-3.5 text-emerald-700 hover:text-emerald-900"
+              />
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-emerald-700">
               <Fingerprint className="h-4 w-4" />
             </span>
@@ -255,7 +268,13 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
 
         <div className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-amber-800">تأخیر / تعجیل</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
+              <span>تأخیر / تعجیل</span>
+              <InfoTooltip
+                text="مجموع دقایق ورود دیرهنگام یا خروج زودتر از پایان شیفت در ماه جاری"
+                iconClassName="h-3.5 w-3.5 text-amber-700 hover:text-amber-900"
+              />
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-amber-700">
               <AlarmClock className="h-4 w-4" />
             </span>
@@ -737,22 +756,26 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
                         <div className="mt-3 flex flex-wrap items-center justify-end gap-1.5 border-t border-slate-100 pt-2.5">
                           {tab === 'approvals' && r.status === 'pending' && (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => handleReview(r, 'approved')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                تأیید
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleReview(r, 'rejected')}
-                                className="inline-flex items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
-                              >
-                                <XCircle className="h-3.5 w-3.5" />
-                                رد
-                              </button>
+                              <Tooltip text="تأیید نهایی درخواست و کسر از مانده مرخصی در صورت نیاز">
+                                <button
+                                  type="button"
+                                  onClick={() => handleReview(r, 'approved')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  تأیید
+                                </button>
+                              </Tooltip>
+                              <Tooltip text="رد درخواست و بازگرداندن مانده مرخصی رزروشده">
+                                <button
+                                  type="button"
+                                  onClick={() => handleReview(r, 'rejected')}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  رد
+                                </button>
+                              </Tooltip>
                             </>
                           )}
                           {canDelete && (
@@ -832,24 +855,29 @@ export function AttendancePage({ db, currentUser, activeRole, onNotify }: Attend
                                 <div className="flex items-center gap-1">
                                   {tab === 'approvals' && r.status === 'pending' && (
                                     <>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleReview(r, 'approved')}
-                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
-                                        title="تأیید درخواست"
-                                        aria-label="تأیید درخواست"
+                                      <Tooltip text="تأیید نهایی درخواست همکار">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleReview(r, 'approved')}
+                                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white"
+                                          aria-label="تأیید درخواست"
+                                        >
+                                          <CheckCircle2 className="h-4 w-4" />
+                                        </button>
+                                      </Tooltip>
+                                      <Tooltip
+                                        text="رد درخواست و بازگرداندن مانده مرخصی"
+                                        align="end"
                                       >
-                                        <CheckCircle2 className="h-4 w-4" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleReview(r, 'rejected')}
-                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-600 hover:text-white"
-                                        title="رد درخواست"
-                                        aria-label="رد درخواست"
-                                      >
-                                        <XCircle className="h-4 w-4" />
-                                      </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleReview(r, 'rejected')}
+                                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-700 hover:bg-orange-600 hover:text-white"
+                                          aria-label="رد درخواست"
+                                        >
+                                          <XCircle className="h-4 w-4" />
+                                        </button>
+                                      </Tooltip>
                                     </>
                                   )}
                                   {canDelete && (

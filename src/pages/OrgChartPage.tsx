@@ -57,6 +57,7 @@ interface OrgChartPageProps {
   permissionOverrides?: PermissionOverrides;
   activeCompanyId: CompanyId | 'all';
   focusAnalyticsSignal?: number;
+  editMembershipsRequest?: { employeeId: string; nonce: number } | null;
   onCompanyChange: (companyId: CompanyId | 'all') => void;
   onOpenCreateCompany: () => void;
   onOpenPermissions?: () => void;
@@ -79,6 +80,7 @@ export function OrgChartPage({
   permissionOverrides,
   activeCompanyId,
   focusAnalyticsSignal = 0,
+  editMembershipsRequest = null,
   onCompanyChange,
   onOpenCreateCompany,
   onOpenPermissions,
@@ -109,6 +111,19 @@ export function OrgChartPage({
       }, 120);
     }
   }, [focusAnalyticsSignal]);
+
+  useEffect(() => {
+    if (!editMembershipsRequest) return;
+    const emp = db.employees.find((e) => e.id === editMembershipsRequest.employeeId);
+    if (!emp) return;
+    openEditEmployee(emp);
+    setTimeout(() => {
+      document
+        .getElementById('emp-memberships-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editMembershipsRequest?.nonce]);
 
   useEffect(() => {
     if (activeCompanyId !== 'all' && activeCompanyId !== selectedCompanyId) {
@@ -889,9 +904,16 @@ export function OrgChartPage({
                             </h3>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-2">
-                            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                              {dept.code}
-                            </span>
+                            <Tooltip
+                              text={`کد شناسایی داخلی این واحد در شرکت ${
+                                db.companies.find((c) => c.id === dept.companyId)?.nameFa ?? ''
+                              } (برای تفکیک در گزارش‌ها و ورود اکسل)`}
+                              align="start"
+                            >
+                              <span className="cursor-help rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                                {dept.code}
+                              </span>
+                            </Tooltip>
                             <Tooltip
                               text="تعداد کل اعضای این واحد (شامل مسئول دپارتمان)"
                               align="start"
@@ -1564,7 +1586,10 @@ export function OrgChartPage({
           </div>
 
           {/* Multi-company tags */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+          <div
+            id="emp-memberships-section"
+            className="scroll-mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+          >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-900">
                 عضویت‌ها در شرکت‌های تابعه (بر اساس فعالیت واقعی)

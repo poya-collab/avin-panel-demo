@@ -20,7 +20,7 @@ import { authService } from './services/authService';
 import { calendarService } from './services/calendarService';
 import { chatService } from './services/chatService';
 import { dataStore } from './services/dataStore';
-import { canViewHrAnalytics } from './utils/permissions';
+import { canManageOrgStructure, canViewHrAnalytics } from './utils/permissions';
 import { onStorageError } from './utils/storage';
 import type {
   CompanyId,
@@ -60,6 +60,10 @@ export function App() {
   const [chatInitialDraft, setChatInitialDraft] = useState<string | null>(null);
   const [hrDrawerOpen, setHrDrawerOpen] = useState(false);
   const [orgAnalyticsSignal, setOrgAnalyticsSignal] = useState(0);
+  const [editMembershipsReq, setEditMembershipsReq] = useState<{
+    employeeId: string;
+    nonce: number;
+  } | null>(null);
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);
   const [portfolioTypeFilter, setPortfolioTypeFilter] = useState<DrugType | 'all'>('all');
@@ -310,6 +314,7 @@ export function App() {
             permissionOverrides={currentUser.permissionOverrides}
             activeCompanyId={activeCompanyId}
             focusAnalyticsSignal={orgAnalyticsSignal}
+            editMembershipsRequest={editMembershipsReq}
             onCompanyChange={handleCompanyChange}
             onOpenCreateCompany={() => setCreateCompanyOpen(true)}
             onOpenPermissions={() => setPermissionsOpen(true)}
@@ -413,9 +418,15 @@ export function App() {
         employees={db.employees}
         currentUserId={currentUser.id}
         activeRole={session.role}
+        canEditMemberships={canManageOrgStructure(session.role, currentUser.permissionOverrides)}
         onClose={() => setProfileModalEmployeeId(null)}
         onStartDirectChat={handleStartDirectChat}
         onStartGroupChat={handleStartGroupChat}
+        onAddCompanyMembership={(employeeId) => {
+          setProfileModalEmployeeId(null);
+          navigate('org-chart');
+          setEditMembershipsReq({ employeeId, nonce: Date.now() });
+        }}
         onOpenEmployee={setProfileModalEmployeeId}
       />
 

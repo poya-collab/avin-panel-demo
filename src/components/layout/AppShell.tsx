@@ -23,6 +23,7 @@ import { canAccessDataImport, canCreateCompany, ROLE_LABELS } from '../../utils/
 import { lockBodyScroll } from '../../utils/bodyScrollLock';
 import { toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
+import { InfoTooltip, Tooltip } from '../common/Tooltip';
 import { BrandLogo } from './BrandLogo';
 import { SubsidiaryIcon } from './SubsidiaryIcon';
 
@@ -173,7 +174,15 @@ export function AppShell({
           className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-right transition hover:bg-white/5"
         >
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-wider text-slate-400">شرکت</p>
+            <p className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-slate-400">
+              <span>شرکت</span>
+              <InfoTooltip
+                text="فیلتر اطلاعات کل پورتال بر اساس شرکت انتخاب‌شده"
+                position="bottom"
+                align="start"
+                iconClassName="h-3 w-3 text-slate-400 hover:text-sky-200"
+              />
+            </p>
             <p className="truncate text-[11px] font-bold text-sky-200">{activeCompanyLabel}</p>
           </div>
           <ChevronDown
@@ -280,6 +289,11 @@ export function AppShell({
             <div className="mb-1.5 flex items-center gap-1.5 text-[10px] text-slate-400">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
               <span>نمایش با نقش (تست دسترسی)</span>
+              <InfoTooltip
+                text="تغییر موقت دید پورتال برای بررسی دسترسی نقش‌های مختلف"
+                align="start"
+                iconClassName="h-3 w-3 text-slate-400 hover:text-emerald-300"
+              />
             </div>
             <select
               value={activeRole}
@@ -295,17 +309,22 @@ export function AppShell({
             </select>
           </div>
           {activeRole === 'admin' && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenPermissions();
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+            <Tooltip
+              text="تنظیم دقیق مجوزهای دسترسی هر همکار در ماژول‌های پورتال"
+              className="w-full"
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>مدیریت دسترسی‌ها</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenPermissions();
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 transition hover:bg-sky-500/25"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>مدیریت دسترسی‌ها</span>
+              </button>
+            </Tooltip>
           )}
         </div>
       )}
@@ -377,19 +396,25 @@ export function AppShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <select
-                value={activeCompanyId}
-                onChange={(e) => onCompanyChange(e.target.value as CompanyId | 'all')}
-                aria-label="تغییر شرکت تابعه فعال"
-                className="h-9 max-w-[116px] rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-800 outline-none transition hover:border-sky-300 focus:border-blue-900 sm:max-w-[165px] sm:px-2.5"
+              <Tooltip
+                text="فیلتر اطلاعات کل پورتال بر اساس شرکت انتخاب‌شده"
+                position="bottom"
+                align="end"
               >
-                <option value="all">همه شرکت‌ها (هلدینگ)</option>
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameFa}
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={activeCompanyId}
+                  onChange={(e) => onCompanyChange(e.target.value as CompanyId | 'all')}
+                  aria-label="تغییر شرکت تابعه فعال"
+                  className="h-9 max-w-[116px] rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-800 outline-none transition hover:border-sky-300 focus:border-blue-900 sm:max-w-[165px] sm:px-2.5"
+                >
+                  <option value="all">همه شرکت‌ها (هلدینگ)</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameFa}
+                    </option>
+                  ))}
+                </select>
+              </Tooltip>
 
               <button
                 type="button"

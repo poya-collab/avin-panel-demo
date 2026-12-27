@@ -54,6 +54,7 @@ import {
 import { toPersianDigits } from '../../utils/persian';
 import { calendarEventSchema, type CalendarEventInput } from '../../utils/schemas';
 import { isSafeExternalUrl } from '../../utils/videoEmbed';
+import { Tooltip } from '../common/Tooltip';
 import { Badge } from '../ui/Badge';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
@@ -553,30 +554,32 @@ export function JalaliCalendarWidget({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Dual Jalali / Gregorian Switch */}
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => setCalendarMode('jalali')}
-              className={`rounded-lg px-2.5 py-1 transition ${
-                calendarMode === 'jalali'
-                  ? 'bg-white text-blue-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              شمسی
-            </button>
-            <button
-              type="button"
-              onClick={() => setCalendarMode('gregorian')}
-              className={`rounded-lg px-2.5 py-1 transition ${
-                calendarMode === 'gregorian'
-                  ? 'bg-white text-blue-900 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              میلادی
-            </button>
-          </div>
+          <Tooltip text="تبدیل فوری تاریخ‌ها و نمای تقویم بین شمسی و میلادی" position="bottom">
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setCalendarMode('jalali')}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  calendarMode === 'jalali'
+                    ? 'bg-white text-blue-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                شمسی
+              </button>
+              <button
+                type="button"
+                onClick={() => setCalendarMode('gregorian')}
+                className={`rounded-lg px-2.5 py-1 transition ${
+                  calendarMode === 'gregorian'
+                    ? 'bg-white text-blue-900 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                میلادی
+              </button>
+            </div>
+          </Tooltip>
 
           <div className="flex items-center gap-1">
             <button

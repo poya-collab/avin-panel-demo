@@ -14,6 +14,7 @@ import { getLicenseExpiryStats } from '../utils/drugExpiry';
 import { canManagePortfolio, type PermissionOverrides } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { drugRecordSchema, type DrugRecordInput } from '../utils/schemas';
+import { InfoTooltip, Tooltip } from '../components/common/Tooltip';
 import { SubsidiaryIcon } from '../components/layout/SubsidiaryIcon';
 import { Badge } from '../components/ui/Badge';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -218,29 +219,38 @@ export function PortfolioPage({
             />
             <span className="font-bold">هشدار انقضای پروانه‌های دارویی:</span>
             {expiryStats.criticalCount > 0 && (
-              <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
-                {formatNumberFa(expiryStats.criticalCount)} مورد بحرانی (تا ۹۰ روز)
-              </span>
+              <Tooltip text="پروانه‌های با کمتر از ۹۰ روز اعتبار باقی‌مانده؛ نیاز به اقدام فوری">
+                <span className="cursor-help rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-800">
+                  {formatNumberFa(expiryStats.criticalCount)} مورد بحرانی (تا ۹۰ روز)
+                </span>
+              </Tooltip>
             )}
             {expiryStats.warningCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                {formatNumberFa(expiryStats.warningCount)} مورد هشدار (تا ۱۸۰ روز)
-              </span>
+              <Tooltip text="پروانه‌های با ۹۱ تا ۱۸۰ روز اعتبار؛ مناسب برای شروع فرآیند تمدید">
+                <span className="cursor-help rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                  {formatNumberFa(expiryStats.warningCount)} مورد هشدار (تا ۱۸۰ روز)
+                </span>
+              </Tooltip>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setExpiryFilter((prev) => (prev === 'expiring' ? 'all' : 'expiring'))}
-            className={`shrink-0 rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition ${
-              expiryFilter === 'expiring'
-                ? 'bg-slate-900 text-white'
-                : expiryStats.criticalCount > 0
-                  ? 'bg-white text-red-800 ring-1 ring-red-200 hover:bg-red-100'
-                  : 'bg-white text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
-            }`}
+          <Tooltip
+            text="فیلتر سریع جدول برای نمایش فقط پروانه‌های نیازمند پیگیری تمدید"
+            align="end"
           >
-            {expiryFilter === 'expiring' ? 'نمایش همه پروانه‌ها' : 'فقط پروانه‌های در شرف انقضا'}
-          </button>
+            <button
+              type="button"
+              onClick={() => setExpiryFilter((prev) => (prev === 'expiring' ? 'all' : 'expiring'))}
+              className={`shrink-0 rounded-xl px-3.5 py-1.5 text-[11px] font-bold transition ${
+                expiryFilter === 'expiring'
+                  ? 'bg-slate-900 text-white'
+                  : expiryStats.criticalCount > 0
+                    ? 'bg-white text-red-800 ring-1 ring-red-200 hover:bg-red-100'
+                    : 'bg-white text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              {expiryFilter === 'expiring' ? 'نمایش همه پروانه‌ها' : 'فقط پروانه‌های در شرف انقضا'}
+            </button>
+          </Tooltip>
         </div>
       )}
 
@@ -359,7 +369,13 @@ export function PortfolioPage({
           {/* License Status */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
             <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-800">وضعیت پروانه‌ها</span>
+              <span className="inline-flex items-center gap-1 font-bold text-slate-800">
+                <span>وضعیت پروانه‌ها</span>
+                <InfoTooltip
+                  text="نسبت پروانه‌های دارای اعتبار فعال به موارد در حال تمدید در فیلتر فعلی"
+                  align="start"
+                />
+              </span>
               <span className="font-bold text-emerald-800 tabular-nums">
                 {toPersianDigits(activeLicensePct)}٪ فعال
               </span>

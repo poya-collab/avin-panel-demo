@@ -8,6 +8,7 @@ import {
   Mail,
   MapPin,
   MessageSquare,
+  Plus,
   Send,
   UserCheck,
   Users,
@@ -18,6 +19,7 @@ import { formatIsoToJalaliDisplay, JALALI_MONTH_NAMES } from '../../utils/jalali
 import { ROLE_LABELS } from '../../utils/permissions';
 import { safeMailtoHref, toPersianDigits } from '../../utils/persian';
 import { normalizePersianName } from '../../utils/textNormalize';
+import { Tooltip } from '../common/Tooltip';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
 import { Modal } from '../ui/Modal';
@@ -29,9 +31,11 @@ interface EmployeeProfileModalProps {
   employees: Employee[];
   currentUserId: string;
   activeRole?: UserRole;
+  canEditMemberships?: boolean;
   onClose: () => void;
   onStartDirectChat: (employeeId: string) => void;
   onStartGroupChat: (employeeId: string) => void;
+  onAddCompanyMembership?: (employeeId: string) => void;
   onOpenEmployee?: (employeeId: string) => void;
 }
 
@@ -42,9 +46,11 @@ export function EmployeeProfileModal({
   employees,
   currentUserId,
   activeRole,
+  canEditMemberships = false,
   onClose,
   onStartDirectChat,
   onStartGroupChat,
+  onAddCompanyMembership,
   onOpenEmployee,
 }: EmployeeProfileModalProps) {
   const [newPost, setNewPost] = useState('');
@@ -426,10 +432,24 @@ export function EmployeeProfileModal({
 
           {/* Multi-Company Memberships */}
           <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
-            <h5 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-900">
-              <Building2 className="h-3.5 w-3.5 text-blue-900" />
-              <span>حوزه فعالیت در شرکت‌های تابعه</span>
-            </h5>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <h5 className="flex items-center gap-1.5 text-[11px] font-bold text-slate-900">
+                <Building2 className="h-3.5 w-3.5 text-blue-900" />
+                <span>حوزه فعالیت در شرکت‌های تابعه</span>
+              </h5>
+              {canEditMemberships && onAddCompanyMembership && (
+                <Tooltip text="افزودن عضویت همکار در یک شرکت تابعه دیگر" align="end">
+                  <button
+                    type="button"
+                    onClick={() => onAddCompanyMembership(employee.id)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-blue-900 ring-1 ring-sky-200 transition hover:bg-sky-100"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>افزودن شرکت</span>
+                  </button>
+                </Tooltip>
+              )}
+            </div>
             <div className="grid gap-1.5 sm:grid-cols-2">
               {employee.memberships.map((m, idx) => {
                 const company = companies.find((c) => c.id === m.companyId);

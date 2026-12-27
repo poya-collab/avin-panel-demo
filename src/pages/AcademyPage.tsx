@@ -47,7 +47,12 @@ import {
   hasPermission,
   type PermissionOverrides,
 } from '../utils/permissions';
-import { formatDurationFa, formatNumberFa, toEnglishDigits, toPersianDigits } from '../utils/persian';
+import {
+  formatDurationFa,
+  formatNumberFa,
+  toEnglishDigits,
+  toPersianDigits,
+} from '../utils/persian';
 import {
   candidateCreateSchema,
   candidateEvaluationSchema,
@@ -60,6 +65,7 @@ import {
 import { isSafeExternalUrl } from '../utils/videoEmbed';
 import { VideoEmbedModal } from '../components/academy/VideoEmbedModal';
 import { Badge } from '../components/ui/Badge';
+import { Tooltip } from '../components/common/Tooltip';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { FileUploadZone } from '../components/ui/FileUploadZone';
@@ -947,22 +953,32 @@ export function AcademyPage({
 
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                     {isAcked ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        مطالعه شد ({ackMap[currentUserId]})
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          academyService.acknowledgeSop(sop.id, currentUserId);
-                          onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-900"
+                      <Tooltip
+                        text="تاریخ ثبت تأییدیه مطالعه این دستورالعمل توسط شما"
+                        align="start"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        مطالعه کردم
-                      </button>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          مطالعه شد ({ackMap[currentUserId]})
+                        </span>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip
+                        text="ثبت رسمی مطالعه آخرین نسخه این سند برای گزارش انطباق QA"
+                        align="start"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            academyService.acknowledgeSop(sop.id, currentUserId);
+                            onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-900"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          مطالعه کردم
+                        </button>
+                      </Tooltip>
                     )}
                     {canViewCompliance && (
                       <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
@@ -1103,22 +1119,26 @@ export function AcademyPage({
                         <td className="whitespace-nowrap px-4 py-3.5">
                           <div className="flex flex-col items-start gap-1">
                             {isAcked ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-                                <CheckCircle2 className="h-3 w-3" />
-                                مطالعه شد
-                              </span>
+                              <Tooltip text="مطالعه این نسخه توسط شما تأیید شده است">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  مطالعه شد
+                                </span>
+                              </Tooltip>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  academyService.acknowledgeSop(sop.id, currentUserId);
-                                  onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-blue-900"
-                              >
-                                <CheckCircle2 className="h-3 w-3" />
-                                مطالعه کردم
-                              </button>
+                              <Tooltip text="ثبت رسمی مطالعه آخرین نسخه این سند برای گزارش انطباق QA">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    academyService.acknowledgeSop(sop.id, currentUserId);
+                                    onNotify(`مطالعه سند «${sop.code}» ثبت شد.`);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-blue-900"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  مطالعه کردم
+                                </button>
+                              </Tooltip>
                             )}
                             {canViewCompliance && (
                               <div className="flex items-center gap-1.5 text-[10px] text-slate-500 tabular-nums">
@@ -1287,30 +1307,37 @@ export function AcademyPage({
                             {company?.nameFa} • {cand.departmentName}
                           </p>
                         </div>
-                        <span
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${meta.badgeClass}`}
-                        >
-                          <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                          {meta.label}
-                        </span>
+                        <Tooltip text="وضعیت فعلی متقاضی در فرآیند جذب و مصاحبه" align="end">
+                          <span
+                            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${meta.badgeClass}`}
+                          >
+                            <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
+                            {meta.label}
+                          </span>
+                        </Tooltip>
                       </div>
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                        <span
-                          className="inline-flex items-center gap-0.5"
-                          aria-label={`امتیاز ${toPersianDigits(cand.rating)}`}
+                        <Tooltip
+                          text="میانگین امتیاز ثبت‌شده توسط مصاحبه‌کنندگان (از ۵)"
+                          align="start"
                         >
-                          {[1, 2, 3, 4, 5].map((n) => (
-                            <Star
-                              key={n}
-                              className={`h-3.5 w-3.5 ${
-                                n <= cand.rating
-                                  ? 'fill-amber-400 text-amber-400'
-                                  : 'text-slate-200'
-                              }`}
-                            />
-                          ))}
-                        </span>
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            aria-label={`امتیاز ${toPersianDigits(cand.rating)}`}
+                          >
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={`h-3.5 w-3.5 ${
+                                  n <= cand.rating
+                                    ? 'fill-amber-400 text-amber-400'
+                                    : 'text-slate-200'
+                                }`}
+                              />
+                            ))}
+                          </span>
+                        </Tooltip>
                         {cand.tags.map((t) => (
                           <Badge key={t} tone={t === 'فوری' ? 'amber' : 'ice'}>
                             {t}

@@ -39,6 +39,7 @@ import { canViewHrAnalytics } from '../utils/permissions';
 import { formatNumberFa, formatTomanFa, toPersianDigits } from '../utils/persian';
 import { JalaliCalendarWidget } from '../components/dashboard/JalaliCalendarWidget';
 import { Avatar } from '../components/ui/Avatar';
+import { Tooltip } from '../components/common/Tooltip';
 import { Badge } from '../components/ui/Badge';
 
 interface DashboardPageProps {
@@ -258,34 +259,40 @@ export function DashboardPage({
       </div>
 
       {expiryStats.totalExpiringCount > 0 && (
-        <button
-          type="button"
-          onClick={() => onOpenPortfolio('all', 'expiring')}
-          className={`flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2 text-right text-xs transition hover:shadow-xs ${
-            expiryStats.criticalCount > 0
-              ? 'border-red-200 bg-red-50/80 text-red-900 hover:bg-red-100/70'
-              : 'border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-100/70'
-          }`}
+        <Tooltip
+          text="نمایش پروانه‌های دارویی که کمتر از ۹۰ روز (بحرانی) یا ۱۸۰ روز (هشدار) تا پایان اعتبار دارند"
+          position="bottom"
+          className="w-full"
         >
-          <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
-            <AlertTriangle
-              className={`h-4 w-4 shrink-0 ${
-                expiryStats.criticalCount > 0 ? 'text-red-600' : 'text-amber-600'
-              }`}
-            />
-            <span className="truncate">
-              {formatNumberFa(expiryStats.totalExpiringCount)} پروانه دارویی در آستانه انقضا (
-              {expiryStats.criticalCount > 0
-                ? `${formatNumberFa(expiryStats.criticalCount)} بحرانی تا ۹۰ روز`
-                : `${formatNumberFa(expiryStats.warningCount)} هشدار تا ۱۸۰ روز`}
-              )
+          <button
+            type="button"
+            onClick={() => onOpenPortfolio('all', 'expiring')}
+            className={`flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2 text-right text-xs transition hover:shadow-xs ${
+              expiryStats.criticalCount > 0
+                ? 'border-red-200 bg-red-50/80 text-red-900 hover:bg-red-100/70'
+                : 'border-amber-200 bg-amber-50/80 text-amber-900 hover:bg-amber-100/70'
+            }`}
+          >
+            <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
+              <AlertTriangle
+                className={`h-4 w-4 shrink-0 ${
+                  expiryStats.criticalCount > 0 ? 'text-red-600' : 'text-amber-600'
+                }`}
+              />
+              <span className="truncate">
+                {formatNumberFa(expiryStats.totalExpiringCount)} پروانه دارویی در آستانه انقضا (
+                {expiryStats.criticalCount > 0
+                  ? `${formatNumberFa(expiryStats.criticalCount)} بحرانی تا ۹۰ روز`
+                  : `${formatNumberFa(expiryStats.warningCount)} هشدار تا ۱۸۰ روز`}
+                )
+              </span>
             </span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold">
-            مشاهده در سبد دارویی
-            <ArrowLeft className="h-3.5 w-3.5" />
-          </span>
-        </button>
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold">
+              مشاهده در سبد دارویی
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </span>
+          </button>
+        </Tooltip>
       )}
 
       {/* Row 1b: Clickable KPI Cards (clean real data, no decorative sparklines) */}

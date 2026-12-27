@@ -39,6 +39,7 @@ import {
   employeeSchema,
 } from '../utils/schemas';
 import { readStorage, writeStorage } from '../utils/storage';
+import { InfoTooltip, Tooltip } from '../components/common/Tooltip';
 import { Badge } from '../components/ui/Badge';
 
 interface ImportCenterPageProps {
@@ -1739,9 +1740,13 @@ export function ImportCenterPage({
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="header-row-override"
-                  className="whitespace-nowrap text-[11px] font-bold text-slate-700"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-slate-700"
                 >
-                  ردیف سرستون:
+                  <span>ردیف سرستون:</span>
+                  <InfoTooltip
+                    text="اگر تشخیص خودکار ردیف عنوان‌ها درست نبود، ردیف واقعی سرستون‌ها را اینجا انتخاب کنید"
+                    align="end"
+                  />
                 </label>
                 <select
                   id="header-row-override"
@@ -1809,9 +1814,11 @@ export function ImportCenterPage({
                       className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
                     >
                       <span>{h}</span>
-                      <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
-                        ستون جدید (افزودن خودکار)
-                      </span>
+                      <Tooltip text="این ستون در فیلدهای استاندارد نیست و به‌صورت خودکار در «سایر اطلاعات همکار» ذخیره می‌شود">
+                        <span className="cursor-help rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                          ستون جدید (افزودن خودکار)
+                        </span>
+                      </Tooltip>
                     </span>
                   ))}
                 </div>
@@ -1841,7 +1848,11 @@ export function ImportCenterPage({
                         {!row.valid ? (
                           <Badge tone="rose">خطا</Badge>
                         ) : 'mergeTargetId' in row && row.mergeTargetId ? (
-                          <Badge tone="blue">ادغام با موجود</Badge>
+                          <Tooltip text="این ردیف با همکار موجود تطبیق خورد و فقط اطلاعات جدید آن بدون ساخت رکورد تکراری اضافه می‌شود">
+                            <Badge tone="blue" className="cursor-help">
+                              ادغام با موجود
+                            </Badge>
+                          </Tooltip>
                         ) : (
                           <Badge tone="sage">ثبت جدید</Badge>
                         )}

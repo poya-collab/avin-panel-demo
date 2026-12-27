@@ -127,9 +127,11 @@ export function EmployeeProfileModal({
     return toPersianDigits(md);
   })();
 
-  const customFieldEntries = Object.entries(employee.customFields ?? {}).filter(
-    ([, v]) => v != null && String(v).trim() !== '',
-  );
+  const customFieldEntries = Object.entries(employee.customFields ?? {}).filter(([k, v]) => {
+    const cleanKey = k.trim().toLowerCase();
+    if (cleanKey === 'ردیف' || cleanKey === 'شماره ردیف' || cleanKey === 'row') return false;
+    return v != null && String(v).trim() !== '';
+  });
 
   const extDisplay = [
     employee.phoneExt?.trim() ? toPersianDigits(employee.phoneExt.trim()) : '',
@@ -465,9 +467,7 @@ export function EmployeeProfileModal({
           {/* Dynamic Imported Custom Fields */}
           {customFieldEntries.length > 0 && (
             <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
-              <h5 className="mb-1.5 text-[11px] font-bold text-slate-900">
-                سایر اطلاعات پرونده (ورود اکسل)
-              </h5>
+              <h5 className="mb-1.5 text-[11px] font-bold text-slate-900">سایر اطلاعات همکار</h5>
               <div className="grid gap-1.5 sm:grid-cols-3">
                 {customFieldEntries.map(([key, value]) => (
                   <div

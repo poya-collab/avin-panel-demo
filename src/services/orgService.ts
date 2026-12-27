@@ -10,7 +10,7 @@ import type {
 } from '../types';
 import { canAssignRole } from '../utils/permissions';
 import { formatTimeNowFa, generateId } from '../utils/persian';
-import { normalizePersianName } from '../utils/textNormalize';
+import { buildEmployeeMatchKey, normalizePersianName } from '../utils/textNormalize';
 import {
   departmentSchema,
   employeeSchema,
@@ -50,10 +50,10 @@ function assertUniqueEmail(email: string, excludeEmployeeId?: string): void {
   const conflict = dataStore
     .getState()
     .employees.find(
-      (e) => e.id !== excludeEmployeeId && e.email.trim().toLowerCase() === normalized,
+      (e) => e.id !== excludeEmployeeId && (e.email ?? '').trim().toLowerCase() === normalized,
     );
   if (conflict) {
-    throw new Error('این ایمیل سازمانی قبلاً برای همکار دیگری ثبت شده است.');
+    throw new Error(`این ایمیل سازمانی قبلاً برای «${conflict.fullName}» ثبت شده است.`);
   }
 }
 
@@ -332,11 +332,30 @@ export const orgService = {
     }
 
     const updatedFields: string[] = [];
-    const nextEmail = patch.email?.trim() || '';
+    const nextEmailRaw = patch.email?.trim() || '';
+    const nextEmailLower = nextEmailRaw.toLowerCase();
+    const currentEmailLower = (existing.email ?? '').trim().toLowerCase();
+    const existingMatchKey = buildEmployeeMatchKey(existing.fullName);
     let emailToSave = existing.email;
-    if (nextEmail && nextEmail.toLowerCase() !== existing.email.trim().toLowerCase()) {
-      assertUniqueEmail(nextEmail, id);
-      emailToSave = nextEmail;
+    let duplicateEmailIdsToClear = new Set<string>();
+
+    if (nextEmailLower && nextEmailLower !== currentEmailLower) {
+      const conflicts = db.employees.filter(
+        (e) => e.id !== id && (e.email ?? '').trim().toLowerCase() === nextEmailLower,
+      );
+      const otherPersonConflict = conflicts.find(
+        (c) => !existingMatchKey || buildEmployeeMatchKey(c.fullName) !== existingMatchKey,
+      );
+      if (otherPersonConflict) {
+        throw new Error(
+          `این ایمیل سازمانی قبلاً برای «${otherPersonConflict.fullName}» ثبت شده است.`,
+        );
+      }
+      if (conflicts.length > 0) {
+        // Same person existed as a pre-fuzzy-merge duplicate stub; move email cleanly to target record
+        duplicateEmailIdsToClear = new Set(conflicts.map((c) => c.id));
+      }
+      emailToSave = nextEmailRaw;
       updatedFields.push('ایمیل');
     }
 
@@ -371,6 +390,8 @@ export const orgService = {
     let customChanged = false;
     if (patch.customFields) {
       for (const [k, v] of Object.entries(patch.customFields)) {
+        const cleanKey = k.trim().toLowerCase();
+        if (cleanKey === 'ردیف' || cleanKey === 'شماره ردیف' || cleanKey === 'row') continue;
         const cleanVal = String(v ?? '').trim();
         if (cleanVal !== '' && mergedCustomFields[k] !== cleanVal) {
           mergedCustomFields[k] = cleanVal;
@@ -399,7 +420,11 @@ export const orgService = {
 
     dataStore.update((current) => ({
       ...current,
-      employees: current.employees.map((emp) => (emp.id === id ? updated : emp)),
+      employees: current.employees.map((emp) => {
+        if (emp.id === id) return updated;
+        if (duplicateEmailIdsToClear.has(emp.id)) return { ...emp, email: '' };
+        return emp;
+      }),
     }));
     return { employee: updated, updatedFields };
   },

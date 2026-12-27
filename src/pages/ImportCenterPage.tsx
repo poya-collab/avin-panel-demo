@@ -688,11 +688,16 @@ export function ImportCenterPage({
     }
   };
 
-  // Unmapped non-empty columns automatically preserved as dynamic `customFields`
+  // Unmapped non-empty columns automatically preserved as dynamic `customFields` (excluding Excel row numbers)
+  const isIgnoredMetaHeader = (h: string): boolean => {
+    const norm = normalizeText(h);
+    return norm === 'ردیف' || norm === 'شماره ردیف' || norm === 'row';
+  };
+
   const unmappedExtraHeaders = useMemo(() => {
     if (target === 'dynamic') return headers;
     const mappedHeaderSet = new Set(Object.values(mapping).filter(Boolean));
-    return headers.filter((h) => !mappedHeaderSet.has(h));
+    return headers.filter((h) => !mappedHeaderSet.has(h) && !isIgnoredMetaHeader(h));
   }, [headers, mapping, target]);
 
   const validatedRows = useMemo(() => {
@@ -766,9 +771,10 @@ export function ImportCenterPage({
     const batchTakenHandles = db.employees.map((e) => e.handle);
     const currentJalaliYear = 1405;
 
-    // Pre-build fuzzy lookup maps for existing employees (honorific-stripped key + personnel code)
+    // Pre-build fuzzy lookup maps for existing employees (honorific-stripped key, personnel code, email)
     const existingByMatchKey = new Map<string, Employee>();
     const existingByCode = new Map<string, Employee>();
+    const existingByEmail = new Map<string, Employee>();
     for (const emp of db.employees) {
       const key = buildEmployeeMatchKey(emp.fullName);
       if (key && !existingByMatchKey.has(key)) existingByMatchKey.set(key, emp);
@@ -776,6 +782,8 @@ export function ImportCenterPage({
         emp.customFields?.['شماره پرسنلی'] ?? emp.customFields?.['کد پرسنلی'] ?? '',
       ).trim();
       if (pCode && !existingByCode.has(pCode)) existingByCode.set(pCode, emp);
+      const eMail = (emp.email ?? '').trim().toLowerCase();
+      if (eMail && !existingByEmail.has(eMail)) existingByEmail.set(eMail, emp);
     }
 
     return rawRows.map((row, index) => {
@@ -787,6 +795,7 @@ export function ImportCenterPage({
 
       const customFields: Record<string, string> = {};
       unmappedExtraHeaders.forEach((h) => {
+        if (target !== 'dynamic' && isIgnoredMetaHeader(h)) return;
         const v = String(row[h] ?? '').trim();
         if (v !== '') customFields[h] = v;
       });
@@ -810,9 +819,11 @@ export function ImportCenterPage({
         const fullName = normalizePersianName(mapped.fullName ?? '');
         const matchKey = buildEmployeeMatchKey(fullName);
         const personnelCodeAscii = toEnglishDigits(mapped.personnelCode ?? '').trim();
+        const incomingEmailLower = (mapped.email ?? '').trim().toLowerCase();
         const existingMatch =
           (personnelCodeAscii ? existingByCode.get(personnelCodeAscii) : undefined) ??
-          (matchKey ? existingByMatchKey.get(matchKey) : undefined);
+          (matchKey ? existingByMatchKey.get(matchKey) : undefined) ??
+          (incomingEmailLower ? existingByEmail.get(incomingEmailLower) : undefined);
 
         const companyId = resolvedCompanyId;
         const primaryTitle = mapped.primaryTitle || existingMatch?.primaryTitle || 'همکار';
@@ -1036,6 +1047,7 @@ export function ImportCenterPage({
     const autoDeptCache = new Map<string, string>();
     const batchEmpByKey = new Map<string, string>();
     const batchEmpByCode = new Map<string, string>();
+    const batchEmpByEmail = new Map<string, string>();
     const failures: Array<{ rowNumber: number; summary: string; reason: string }> = [];
     validatedRows.forEach((row) => {
       const summary =
@@ -1057,11 +1069,13 @@ export function ImportCenterPage({
           const empPayload = row.data as Parameters<typeof orgService.addEmployee>[0];
           const matchKey = 'matchKey' in row ? (row.matchKey as string) : '';
           const pCode = 'personnelCodeAscii' in row ? (row.personnelCodeAscii as string) : '';
+          const emailLower = (empPayload.email ?? '').trim().toLowerCase();
           const preMatchedId = 'mergeTargetId' in row ? (row.mergeTargetId as string | null) : null;
           const mergeId =
             preMatchedId ??
             (pCode ? batchEmpByCode.get(pCode) : undefined) ??
             (matchKey ? batchEmpByKey.get(matchKey) : undefined) ??
+            (emailLower ? batchEmpByEmail.get(emailLower) : undefined) ??
             null;
 
           if (mergeId) {
@@ -1074,6 +1088,9 @@ export function ImportCenterPage({
               educationLevel: empPayload.educationLevel,
               customFields: empPayload.customFields,
             });
+            if (matchKey) batchEmpByKey.set(matchKey, mergeId);
+            if (pCode) batchEmpByCode.set(pCode, mergeId);
+            if (emailLower) batchEmpByEmail.set(emailLower, mergeId);
             mergedCount += 1;
             return;
           }
@@ -1110,6 +1127,7 @@ export function ImportCenterPage({
           const created = orgService.addEmployee(empPayload, activeRole);
           if (matchKey) batchEmpByKey.set(matchKey, created.id);
           if (pCode) batchEmpByCode.set(pCode, created.id);
+          if (emailLower) batchEmpByEmail.set(emailLower, created.id);
         } else if (target === 'drugs') {
           portfolioService.addDrug(
             row.data as Parameters<typeof portfolioService.addDrug>[0],

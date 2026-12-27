@@ -15,7 +15,7 @@ import { authService, DEMO_DEFAULT_PASSWORD } from '../services/authService';
 import { smsService } from '../services/smsService';
 import type { DrugRecord } from '../types';
 import { forgotPasswordSchema, loginSchema } from '../utils/schemas';
-import { formatNumberFa } from '../utils/persian';
+import { formatNumberFa, normalizePhoneDigits } from '../utils/persian';
 import { BrandLogo } from '../components/layout/BrandLogo';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { Modal } from '../components/ui/Modal';
@@ -29,9 +29,9 @@ interface LoginPageProps {
 
 export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: LoginPageProps) {
   const [loginMode, setLoginMode] = useState<'password' | 'otp'>('password');
-  const [identifier, setIdentifier] = useState('a.radmehr');
+  const [identifier, setIdentifier] = useState('p.khadish');
   const [password, setPassword] = useState(DEMO_DEFAULT_PASSWORD);
-  const [otpMobile, setOtpMobile] = useState('09120001001');
+  const [otpMobile, setOtpMobile] = useState('09361706113');
   const [otpCode, setOtpCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpHint, setOtpHint] = useState<string | null>(null);
@@ -130,8 +130,14 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
   const handleSendLoginOtp = async () => {
     setError('');
     setOtpMessage(null);
+    const normalizedMobile = normalizePhoneDigits(otpMobile);
+    if (!/^09\d{9}$/.test(normalizedMobile)) {
+      setError('شماره تلفن همراه باید ۱۱ رقم و با پیش‌شماره 09 باشد (مثلاً 09123456789).');
+      return;
+    }
+    setOtpMobile(normalizedMobile);
     setOtpBusy(true);
-    const res = await smsService.sendOtp(otpMobile, 'login');
+    const res = await smsService.sendOtp(normalizedMobile, 'login');
     setOtpBusy(false);
     if (!res.ok) {
       setError(res.message);
@@ -241,7 +247,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                         dir="ltr"
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="a.radmehr / name@avin-pharma.example / 0912..."
+                        placeholder="p.khadish / name@avin-pharma.example / 09123456789"
                         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pr-10 pl-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white focus:ring-2 focus:ring-blue-900/10"
                       />
                     </div>
@@ -309,7 +315,11 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                   </button>
                 </form>
               ) : (
-                <form onSubmit={(e) => void handleOtpLoginSubmit(e)} className="space-y-4" noValidate>
+                <form
+                  onSubmit={(e) => void handleOtpLoginSubmit(e)}
+                  className="space-y-4"
+                  noValidate
+                >
                   <div>
                     <label
                       htmlFor="login-otp-mobile"
@@ -321,14 +331,25 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                       <input
                         id="login-otp-mobile"
                         type="tel"
+                        inputMode="numeric"
                         dir="ltr"
                         value={otpMobile}
                         onChange={(e) => {
-                          setOtpMobile(e.target.value);
+                          const raw = e.target.value;
+                          const cleaned = normalizePhoneDigits(raw);
+                          setOtpMobile(
+                            /^\+98|^0098|^98\d{10}/.test(raw.replace(/\s+/g, '')) ? cleaned : raw,
+                          );
                           setOtpSent(false);
                           setOtpCode('');
                         }}
-                        placeholder="09120001001"
+                        onBlur={() => {
+                          const normalized = normalizePhoneDigits(otpMobile);
+                          if (/^09\d{9}$/.test(normalized)) {
+                            setOtpMobile(normalized);
+                          }
+                        }}
+                        placeholder="09123456789"
                         className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs font-medium text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white"
                       />
                       <button
@@ -340,6 +361,9 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                         {otpSent ? 'ارسال مجدد' : 'ارسال کد'}
                       </button>
                     </div>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      ۱۱ رقم با پیش‌شماره 09 (تبدیل خودکار +98، 0098 و اعداد فارسی)
+                    </p>
                   </div>
 
                   {otpSent && (
@@ -363,8 +387,8 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                       />
                       {otpHint && (
                         <p className="mt-1.5 text-[11px] font-medium text-amber-800">
-                          کد آزمایشی: <span className="font-mono font-bold">{otpHint}</span> —
-                          درگاه پیامک واقعی در فاز ۲ به سرور متصل می‌شود.
+                          کد آزمایشی: <span className="font-mono font-bold">{otpHint}</span> — درگاه
+                          پیامک واقعی در فاز ۲ به سرور متصل می‌شود.
                         </p>
                       )}
                     </div>
@@ -544,7 +568,7 @@ export function LoginPage({ companies, drugPortfolio, onLogin, onOtpLogin }: Log
                 setForgotOtpSent(false);
                 setForgotVerified(false);
               }}
-              placeholder="a.radmehr / email / 0912..."
+              placeholder="p.khadish / email / 09123456789"
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white disabled:opacity-60"
             />
           </div>

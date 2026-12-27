@@ -51,7 +51,7 @@ export const smsService: SmsGatewayAdapter = {
     if (purpose === 'login' && !/^09\d{9}$/.test(key)) {
       return {
         ok: false,
-        message: 'شماره تلفن همراه معتبر وارد کنید (مثلاً 09120001001).',
+        message: 'شماره تلفن همراه باید ۱۱ رقم و با پیش‌شماره 09 باشد (مثلاً 09123456789).',
       };
     }
     if (!key) {

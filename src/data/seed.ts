@@ -90,7 +90,7 @@ export function createSeedDatabase(): PortalDatabase {
     sops: Parameters<typeof enrichSops>[0];
     candidates: Parameters<typeof enrichCandidates>[0];
   } = {
-    version: 8,
+    version: 9,
     knowledgeDocs: createSeedKnowledgeDocs(),
     attendanceRequests: createSeedAttendanceRequests(),
     attendanceSummaries: createSeedAttendanceSummaries(),
@@ -159,8 +159,8 @@ export function createSeedDatabase(): PortalDatabase {
       {
         id: 'dept-ad-it',
         companyId: 'avin-darou',
-        name: 'دپارتمان IT / فناوری اطلاعات',
-        code: 'AD-IT',
+        name: 'IT',
+        code: 'AVN-U09',
         description:
           'مدیریت زیرساخت، امنیت اطلاعات، سامانه پرتال یکپارچه و پشتیبانی فنی گروه دارویی اوین.',
         parentDepartmentId: 'dept-ad-exec',
@@ -380,7 +380,7 @@ export function createSeedDatabase(): PortalDatabase {
         fullName: 'پویا خدیش',
         avatarInitials: 'پخ',
         avatarColor: 'bg-slate-800 text-white',
-        email: 'a.radmehr@avin-pharma.example',
+        email: 'p.khadish@avin-pharma.example',
         phoneExt: '۱۰۱',
         systemRole: 'admin',
         primaryTitle: 'مدیر سایت',

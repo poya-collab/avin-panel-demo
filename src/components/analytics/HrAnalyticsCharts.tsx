@@ -2,6 +2,7 @@ import { BarChart3, Briefcase, GraduationCap, Heart, Layers, Users } from 'lucid
 import type { CompanyId, EducationLevel, PortalDatabase } from '../../types';
 import { getCompanyBrand } from '../../data/brandConfig';
 import { formatNumberFa, toPersianDigits } from '../../utils/persian';
+import { Tooltip } from '../common/Tooltip';
 import { SubsidiaryIcon } from '../layout/SubsidiaryIcon';
 
 interface HrAnalyticsChartsProps {
@@ -113,24 +114,38 @@ export function HrAnalyticsCharts({
     <div className="space-y-4">
       {/* Summary mini KPIs */}
       <div className={`grid gap-2.5 ${layout === 'grid' ? 'grid-cols-3 max-w-xl' : 'grid-cols-3'}`}>
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
-          <div className="text-[10px] font-semibold text-slate-500">پرسنل فعال</div>
-          <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
-            {formatNumberFa(scopedEmployees.length)}
+        <Tooltip
+          text="تعداد کل همکاران فعال ثبت‌شده در فیلتر شرکت فعلی"
+          className="w-full"
+          align="start"
+        >
+          <div className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
+            <div className="text-[10px] font-semibold text-slate-500">پرسنل فعال</div>
+            <div className="mt-1 text-xl font-bold text-slate-900 tabular-nums">
+              {formatNumberFa(scopedEmployees.length)}
+            </div>
           </div>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
-          <div className="text-[10px] font-semibold text-slate-500">میانگین سنی</div>
-          <div className="mt-1 text-xl font-bold text-blue-900 tabular-nums">
-            {formatNumberFa(avgAge)}
+        </Tooltip>
+        <Tooltip text="میانگین سن همکارانی که تاریخ تولد آن‌ها ثبت شده است" className="w-full">
+          <div className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center">
+            <div className="text-[10px] font-semibold text-slate-500">میانگین سنی</div>
+            <div className="mt-1 text-xl font-bold text-blue-900 tabular-nums">
+              {formatNumberFa(avgAge)}
+            </div>
           </div>
-        </div>
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-center">
-          <div className="text-[10px] font-semibold text-amber-800">چندشرکتی</div>
-          <div className="mt-1 text-xl font-bold text-amber-900 tabular-nums">
-            {formatNumberFa(multiCompanyCount)}
+        </Tooltip>
+        <Tooltip
+          text="همکارانی که هم‌زمان در بیش از یک شرکت تابعه گروه اوین فعالیت دارند (تعداد کل آن‌ها در کل گروه)."
+          className="w-full"
+          align="end"
+        >
+          <div className="w-full rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-center">
+            <div className="text-[10px] font-semibold text-amber-800">چندشرکتی</div>
+            <div className="mt-1 text-xl font-bold text-amber-900 tabular-nums">
+              {formatNumberFa(multiCompanyCount)}
+            </div>
           </div>
-        </div>
+        </Tooltip>
       </div>
 
       <div className={gridClass}>

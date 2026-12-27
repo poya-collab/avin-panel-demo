@@ -58,6 +58,19 @@ interface FieldSpec {
   aliases: string[];
 }
 
+interface ModuleImportConfig {
+  id: ImportTarget;
+  title: string;
+  subtitle: string;
+  icon: typeof Users;
+  companyScoped: boolean;
+  matchKeyFields: string[];
+  ignoredHeaders: string[];
+  defaultValues: Record<string, string | number>;
+  fields: FieldSpec[];
+  sampleRow: Record<string, string | number>;
+}
+
 interface DynamicImportDataset {
   fileName: string;
   importedAt: string;
@@ -66,6 +79,7 @@ interface DynamicImportDataset {
 }
 
 const DYNAMIC_STORAGE_KEY = 'avin_pharma_dynamic_imports_v1';
+const BASE_IGNORED_HEADERS = ['ردیف', 'شماره ردیف', 'row'];
 
 const HEADER_KEYWORDS = [
   'نام و نام خانوادگی',
@@ -114,19 +128,16 @@ const HEADER_KEYWORDS = [
   'code',
 ];
 
-const TARGET_MODULES: Array<{
-  id: ImportTarget;
-  title: string;
-  subtitle: string;
-  icon: typeof Users;
-  fields: FieldSpec[];
-  sampleRow: Record<string, string | number>;
-}> = [
-  {
+const MODULE_IMPORT_CONFIG: Record<ImportTarget, ModuleImportConfig> = {
+  employees: {
     id: 'employees',
     title: 'منابع انسانی و پرسنل',
     subtitle: 'ورود هوشمند فهرست پرسنل (فقط نام و نام خانوادگی الزامی است)',
     icon: Users,
+    companyScoped: true,
+    matchKeyFields: ['personnelCode', 'fullName', 'email'],
+    ignoredHeaders: BASE_IGNORED_HEADERS,
+    defaultValues: { primaryTitle: 'همکار', departmentName: 'عمومی و ستادی' },
     fields: [
       {
         key: 'fullName',
@@ -236,11 +247,21 @@ const TARGET_MODULES: Array<{
       'مدرک تحصیلی': 'کارشناسی',
     },
   },
-  {
+  drugs: {
     id: 'drugs',
     title: 'سبد دارویی و مجوزها',
-    subtitle: 'ورود اطلاعات داروهای تولیدی و وارداتی با کد پروانه',
+    subtitle: 'ورود هوشمند داروهای تولیدی و وارداتی (فقط نام دارو الزامی است)',
     icon: Pill,
+    companyScoped: true,
+    matchKeyFields: ['licenseCode', 'nameFa'],
+    ignoredHeaders: BASE_IGNORED_HEADERS,
+    defaultValues: {
+      therapeuticCategory: 'عمومی و تخصصی',
+      drugType: 'تولیدی',
+      dosageForm: 'نامشخص',
+      status: 'فعال',
+      expiryJalali: '1408/01/01',
+    },
     fields: [
       {
         key: 'nameFa',
@@ -248,42 +269,52 @@ const TARGET_MODULES: Array<{
         required: true,
         aliases: ['نام فارسی دارو', 'نام دارو', 'namefa', 'name'],
       },
-      { key: 'genericName', label: 'نام ژنریک', required: true, aliases: ['نام ژنریک', 'generic'] },
+      {
+        key: 'genericName',
+        label: 'نام ژنریک',
+        required: false,
+        aliases: ['نام ژنریک', 'generic'],
+      },
       {
         key: 'therapeuticCategory',
         label: 'دسته درمانی',
-        required: true,
+        required: false,
         aliases: ['دسته درمانی', 'category'],
       },
-      { key: 'drugType', label: 'نوع (تولیدی/وارداتی)', required: true, aliases: ['نوع', 'type'] },
+      {
+        key: 'drugType',
+        label: 'نوع (تولیدی/وارداتی)',
+        required: false,
+        aliases: ['نوع', 'type'],
+      },
       {
         key: 'companyId',
         label: 'شرکت مالک',
-        required: true,
+        required: false,
         aliases: ['شرکت مالک', 'شرکت', 'companyid', 'company'],
       },
       {
         key: 'licenseCode',
         label: 'کد پروانه',
-        required: true,
+        required: false,
         aliases: ['کد پروانه', 'شماره پروانه', 'license', 'code'],
       },
       {
         key: 'dosageForm',
         label: 'شکل دارویی',
-        required: true,
+        required: false,
         aliases: ['شکل دارویی', 'dosage', 'form'],
       },
       {
         key: 'status',
         label: 'وضعیت (فعال/در حال تمدید)',
-        required: true,
+        required: false,
         aliases: ['وضعیت', 'status'],
       },
       {
         key: 'expiryJalali',
         label: 'تاریخ انقضا (1408/06/15)',
-        required: true,
+        required: false,
         aliases: ['تاریخ انقضا', 'انقضا', 'expiry'],
       },
     ],
@@ -299,11 +330,22 @@ const TARGET_MODULES: Array<{
       expiryJalali: '1408/06/15',
     },
   },
-  {
+  candidates: {
     id: 'candidates',
     title: 'رزومه‌بانک',
-    subtitle: 'افزودن گروهی متقاضیان و حفظ ستون‌های اضافی در پرونده',
+    subtitle: 'افزودن هوشمند متقاضیان با حفظ ستون‌های اضافی (فقط نام متقاضی الزامی است)',
     icon: UserCheck,
+    companyScoped: true,
+    matchKeyFields: ['email', 'fullName'],
+    ignoredHeaders: BASE_IGNORED_HEADERS,
+    defaultValues: {
+      targetRole: 'عمومی',
+      departmentName: 'منابع انسانی',
+      email: 'pending@avin-pharma.example',
+      phone: '0000000',
+      experienceYears: 0,
+      education: 'نامشخص',
+    },
     fields: [
       {
         key: 'fullName',
@@ -314,38 +356,38 @@ const TARGET_MODULES: Array<{
       {
         key: 'targetRole',
         label: 'موقعیت شغلی',
-        required: true,
+        required: false,
         aliases: ['موقعیت شغلی', 'جایگاه سازمانی', 'سمت', 'role', 'position'],
       },
       {
         key: 'departmentName',
         label: 'واحد مربوطه',
-        required: true,
+        required: false,
         aliases: ['واحد سازمانی', 'دپارتمان', 'واحد', 'department'],
       },
       {
         key: 'companyId',
         label: 'شرکت',
-        required: true,
+        required: false,
         aliases: ['شرکت', 'companyid', 'company'],
       },
-      { key: 'email', label: 'ایمیل', required: true, aliases: ['ایمیل', 'email'] },
+      { key: 'email', label: 'ایمیل', required: false, aliases: ['ایمیل', 'email', 'mail'] },
       {
         key: 'phone',
         label: 'شماره تماس',
-        required: true,
-        aliases: ['تلفن همراه', 'موبایل', 'تلفن', 'phone'],
+        required: false,
+        aliases: ['تلفن همراه', 'موبایل', 'تلفن', 'phone', 'mobile'],
       },
       {
         key: 'experienceYears',
         label: 'سابقه (سال)',
-        required: true,
+        required: false,
         aliases: ['سابقه کار', 'سابقه', 'experience', 'exp'],
       },
       {
         key: 'education',
         label: 'مدرک تحصیلی',
-        required: true,
+        required: false,
         aliases: ['مدرک تحصیلی', 'تحصیلات', 'education'],
       },
     ],
@@ -360,16 +402,20 @@ const TARGET_MODULES: Array<{
       education: 'دکترای داروسازی',
     },
   },
-  {
+  departments: {
     id: 'departments',
     title: 'دپارتمان‌ها',
-    subtitle: 'ایجاد ساختار واحدهای سازمانی در شرکت‌های تابعه',
+    subtitle: 'ایجاد هوشمند واحدها در شرکت‌های تابعه (فقط نام دپارتمان الزامی است)',
     icon: Building2,
+    companyScoped: true,
+    matchKeyFields: ['companyId', 'name'],
+    ignoredHeaders: BASE_IGNORED_HEADERS,
+    defaultValues: { colorTone: 'blue' },
     fields: [
       {
         key: 'companyId',
         label: 'شرکت',
-        required: true,
+        required: false,
         aliases: ['شرکت', 'companyid', 'company'],
       },
       {
@@ -378,11 +424,11 @@ const TARGET_MODULES: Array<{
         required: true,
         aliases: ['نام واحد', 'نام دپارتمان', 'واحد سازمانی', 'دپارتمان', 'name'],
       },
-      { key: 'code', label: 'کد واحد', required: true, aliases: ['کد واحد', 'کد', 'code'] },
+      { key: 'code', label: 'کد واحد', required: false, aliases: ['کد واحد', 'کد', 'code'] },
       {
         key: 'description',
         label: 'شرح مأموریت',
-        required: true,
+        required: false,
         aliases: ['شرح مأموریت', 'توضیحات', 'توضیح', 'description', 'desc'],
       },
     ],
@@ -393,11 +439,15 @@ const TARGET_MODULES: Array<{
       description: 'پژوهش و فرمولاسیون داروهای نوین تخصصی',
     },
   },
-  {
+  dynamic: {
     id: 'dynamic',
     title: 'فروش / سایر بخش‌ها (ورود پویا)',
     subtitle: 'پذیرش هر فایل Excel/CSV بدون محدودیت ستون با ذخیره پویا و خروجی اکسل',
     icon: Database,
+    companyScoped: false,
+    matchKeyFields: [],
+    ignoredHeaders: [],
+    defaultValues: {},
     fields: [],
     sampleRow: {
       نام_مشتری: 'پخش نمونه',
@@ -406,7 +456,9 @@ const TARGET_MODULES: Array<{
       توضیحات: 'نمونه ورود پویا',
     },
   },
-];
+};
+
+const TARGET_MODULES: ModuleImportConfig[] = Object.values(MODULE_IMPORT_CONFIG);
 
 function normalizeText(value: string): string {
   return toEnglishDigits(value)
@@ -420,8 +472,14 @@ function normalizeText(value: string): string {
  * Scans the first 10 rows of a 2D sheet array and detects the real header row,
  * skipping single-cell title/banner rows (e.g., row 0 in real HR Excel exports).
  */
-function detectHeaderRowIndex(aoa: unknown[][]): number {
+function detectHeaderRowIndex(aoa: unknown[][], moduleConfig?: ModuleImportConfig): number {
   const limit = Math.min(10, aoa.length);
+  const dynamicKeywords = moduleConfig
+    ? [...HEADER_KEYWORDS, ...moduleConfig.fields.flatMap((f) => [f.label, ...f.aliases])]
+    : HEADER_KEYWORDS;
+  const normalizedKeywords = Array.from(new Set(dynamicKeywords.map(normalizeText))).filter(
+    (k) => k.length >= 2,
+  );
   let bestIdx = 0;
   let bestScore = -1;
 
@@ -438,7 +496,7 @@ function detectHeaderRowIndex(aoa: unknown[][]): number {
     score += textCells.length * 2;
 
     for (const cell of nonEmptyCells) {
-      if (HEADER_KEYWORDS.some((kw) => cell.includes(normalizeText(kw)))) {
+      if (normalizedKeywords.some((kw) => cell.includes(kw))) {
         score += 6;
       }
     }
@@ -618,7 +676,7 @@ export function ImportCenterPage({
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const moduleSpec = TARGET_MODULES.find((m) => m.id === target) ?? TARGET_MODULES[0];
+  const moduleSpec = MODULE_IMPORT_CONFIG[target];
 
   const applyHeaderRow = (aoa: unknown[][], rowIdx: number, spec = moduleSpec) => {
     const safeIdx = Math.max(0, Math.min(aoa.length - 1, rowIdx));
@@ -666,7 +724,7 @@ export function ImportCenterPage({
       });
       if (aoa.length === 0) throw new Error('هیچ ردیف داده‌ای در فایل یافت نشد.');
 
-      const bestHeaderIdx = detectHeaderRowIndex(aoa);
+      const bestHeaderIdx = detectHeaderRowIndex(aoa, moduleSpec);
       const extracted = extractTableFromAoa(aoa, bestHeaderIdx);
       if (extracted.headers.length === 0) {
         throw new Error('سرستون معتبری در فایل یافت نشد.');
@@ -688,17 +746,17 @@ export function ImportCenterPage({
     }
   };
 
-  // Unmapped non-empty columns automatically preserved as dynamic `customFields` (excluding Excel row numbers)
-  const isIgnoredMetaHeader = (h: string): boolean => {
-    const norm = normalizeText(h);
-    return norm === 'ردیف' || norm === 'شماره ردیف' || norm === 'row';
-  };
+  // Unmapped non-empty columns automatically preserved as dynamic `customFields` (excluding module ignored headers)
+  const ignoredSet = useMemo(
+    () => new Set(moduleSpec.ignoredHeaders.map(normalizeText)),
+    [moduleSpec.ignoredHeaders],
+  );
 
   const unmappedExtraHeaders = useMemo(() => {
     if (target === 'dynamic') return headers;
     const mappedHeaderSet = new Set(Object.values(mapping).filter(Boolean));
-    return headers.filter((h) => !mappedHeaderSet.has(h) && !isIgnoredMetaHeader(h));
-  }, [headers, mapping, target]);
+    return headers.filter((h) => !mappedHeaderSet.has(h) && !ignoredSet.has(normalizeText(h)));
+  }, [headers, mapping, target, ignoredSet]);
 
   const validatedRows = useMemo(() => {
     const isExecutiveDeptName = (normName: string) =>
@@ -733,11 +791,9 @@ export function ImportCenterPage({
       const isCeo = normTitle.includes('مدیرعامل') || normTitle.includes('مدیر عامل');
       const companyDepts = db.departments.filter((d) => d.companyId === companyId);
 
-      // Keep CEO strictly isolated in the executive office department
+      // Keep CEO strictly isolated in the executive office department OF THAT TARGET COMPANY (no cross-company ID leak)
       if (isCeo) {
-        const execDept =
-          companyDepts.find((d) => isExecutiveDeptName(normalizeText(d.name))) ??
-          db.departments.find((d) => isExecutiveDeptName(normalizeText(d.name)));
+        const execDept = companyDepts.find((d) => isExecutiveDeptName(normalizeText(d.name)));
         if (execDept) {
           return { departmentId: execDept.id, createDeptName: null };
         }
@@ -795,7 +851,7 @@ export function ImportCenterPage({
 
       const customFields: Record<string, string> = {};
       unmappedExtraHeaders.forEach((h) => {
-        if (target !== 'dynamic' && isIgnoredMetaHeader(h)) return;
+        if (target !== 'dynamic' && ignoredSet.has(normalizeText(h))) return;
         const v = String(row[h] ?? '').trim();
         if (v !== '') customFields[h] = v;
       });
@@ -941,9 +997,50 @@ export function ImportCenterPage({
       }
 
       if (target === 'drugs') {
+        const nameFa = (mapped.nameFa ?? '').trim();
+        const defaults = MODULE_IMPORT_CONFIG.drugs.defaultValues;
+        const validCategories = [
+          'انکولوژی',
+          'قلبی و عروقی',
+          'اعصاب و روان',
+          'ایمونولوژی',
+          'عمومی و تخصصی',
+        ];
+        const categoryVal = validCategories.includes(mapped.therapeuticCategory)
+          ? mapped.therapeuticCategory
+          : String(defaults.therapeuticCategory);
+        if (mapped.therapeuticCategory && !validCategories.includes(mapped.therapeuticCategory)) {
+          customFields['دسته درمانی (خام)'] = mapped.therapeuticCategory;
+        }
+        const typeVal =
+          mapped.drugType === 'وارداتی' || mapped.drugType === 'تولیدی'
+            ? mapped.drugType
+            : String(defaults.drugType);
+        const statusVal =
+          mapped.status === 'در حال تمدید' || mapped.status === 'فعال'
+            ? mapped.status
+            : String(defaults.status);
+        const expiryParts = mapped.expiryJalali ? parseJalaliDateParts(mapped.expiryJalali) : null;
+        const expiryVal = expiryParts
+          ? `${expiryParts.year}/${String(expiryParts.month).padStart(2, '0')}/${String(expiryParts.day).padStart(2, '0')}`
+          : String(defaults.expiryJalali);
+        if (mapped.expiryJalali && !expiryParts) {
+          customFields['تاریخ انقضا (خام)'] = mapped.expiryJalali;
+        }
+        const compPrefix = (
+          db.companies.find((c) => c.id === resolvedCompanyId)?.code || 'AVN'
+        ).toUpperCase();
         const res = drugRecordSchema.safeParse({
-          ...mapped,
+          nameFa,
+          genericName: mapped.genericName || nameFa,
+          therapeuticCategory: categoryVal,
+          drugType: typeVal,
           companyId: resolvedCompanyId,
+          licenseCode:
+            mapped.licenseCode || `${compPrefix}-IRC-${String(index + 1).padStart(4, '0')}`,
+          dosageForm: mapped.dosageForm || String(defaults.dosageForm),
+          status: statusVal,
+          expiryJalali: expiryVal,
           customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
         });
         return {
@@ -957,11 +1054,15 @@ export function ImportCenterPage({
       }
 
       if (target === 'departments') {
+        const deptName = (mapped.name ?? '').trim();
+        const compPrefix = (
+          db.companies.find((c) => c.id === resolvedCompanyId)?.code || 'DEP'
+        ).toUpperCase();
         const res = departmentSchema.safeParse({
           companyId: resolvedCompanyId,
-          name: mapped.name ?? '',
-          code: mapped.code ?? '',
-          description: mapped.description || `واحد ${mapped.name ?? ''}`,
+          name: deptName,
+          code: mapped.code || `${compPrefix}-D${String(index + 1).padStart(2, '0')}`,
+          description: mapped.description || `واحد ${deptName}`,
           parentDepartmentId: null,
           headEmployeeId: null,
           colorTone: 'blue',
@@ -977,9 +1078,25 @@ export function ImportCenterPage({
         };
       }
 
+      const candDefaults = MODULE_IMPORT_CONFIG.candidates.defaultValues;
+      const rawCandEmail = (mapped.email ?? '').trim();
+      const candEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawCandEmail)
+        ? rawCandEmail
+        : String(candDefaults.email);
+      if (rawCandEmail && candEmail !== rawCandEmail) {
+        customFields['ایمیل (خام)'] = rawCandEmail;
+      }
       const res = candidateImportSchema.safeParse({
-        ...mapped,
+        fullName: normalizePersianName(mapped.fullName ?? ''),
+        targetRole: mapped.targetRole || String(candDefaults.targetRole),
+        departmentName: mapped.departmentName || String(candDefaults.departmentName),
         companyId: resolvedCompanyId,
+        email: candEmail,
+        phone: mapped.phone
+          ? normalizePhoneDigits(mapped.phone) || mapped.phone
+          : String(candDefaults.phone),
+        experienceYears: mapped.experienceYears || candDefaults.experienceYears,
+        education: mapped.education || String(candDefaults.education),
         status: 'interviewing',
         customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
       });
@@ -1000,6 +1117,7 @@ export function ImportCenterPage({
     db.companies,
     db.departments,
     db.employees,
+    ignoredSet,
     unmappedExtraHeaders,
   ]);
 
@@ -1135,7 +1253,17 @@ export function ImportCenterPage({
             permissionOverrides,
           );
         } else if (target === 'departments') {
-          orgService.addDepartment(row.data as Parameters<typeof orgService.addDepartment>[0]);
+          const deptPayload = row.data as Parameters<typeof orgService.addDepartment>[0];
+          const existsInCompany = db.departments.some(
+            (d) =>
+              d.companyId === deptPayload.companyId &&
+              normalizeText(d.name) === normalizeText(deptPayload.name),
+          );
+          if (existsInCompany) {
+            mergedCount += 1;
+            return;
+          }
+          orgService.addDepartment(deptPayload);
         } else {
           academyService.importCandidate(row.data as Record<string, unknown>, actorName);
         }

@@ -4,6 +4,7 @@ import {
   Building2,
   ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Edit3,
   GitBranch,
   Layers,
@@ -91,6 +92,7 @@ export function OrgChartPage({
     activeCompanyId === 'all' ? (db.companies[0]?.id ?? 'avin-darou') : activeCompanyId,
   );
   const [focusedDeptId, setFocusedDeptId] = useState<string | null>(null);
+  const [collapsedDeptIds, setCollapsedDeptIds] = useState<Set<string>>(() => new Set());
   const [viewMode, setViewMode] = useState<'cards' | 'tree'>('cards');
   const [searchQuery, setSearchQuery] = useState('');
   const [analyticsOpen, setAnalyticsOpen] = useState(focusAnalyticsSignal > 0);
@@ -203,6 +205,30 @@ export function OrgChartPage({
   }, [companyDepts, focusedDeptId, normalizedQuery, db.employees]);
 
   const focusedDept = companyDepts.find((d) => d.id === focusedDeptId) ?? null;
+
+  const allVisibleCollapsed =
+    visibleDepartments.length > 0 && visibleDepartments.every((d) => collapsedDeptIds.has(d.id));
+
+  const toggleDeptCollapse = (deptId: string) => {
+    setCollapsedDeptIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(deptId)) next.delete(deptId);
+      else next.add(deptId);
+      return next;
+    });
+  };
+
+  const toggleAllVisibleDepts = () => {
+    setCollapsedDeptIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleCollapsed) {
+        visibleDepartments.forEach((d) => next.delete(d.id));
+      } else {
+        visibleDepartments.forEach((d) => next.add(d.id));
+      }
+      return next;
+    });
+  };
 
   const openAddDept = () => {
     setEditingDeptId(null);
@@ -583,6 +609,27 @@ export function OrgChartPage({
               </button>
             </div>
 
+            {/* Collapse/Expand All toggle (Card View) */}
+            {viewMode === 'cards' && visibleDepartments.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleAllVisibleDepts}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-900"
+              >
+                {allVisibleCollapsed ? (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                    <span>باز کردن همه</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                    <span>جمع کردن همه</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Drill-down breadcrumb */}
             {viewMode === 'cards' && (
               <div className="flex items-center gap-2 text-xs">
@@ -735,28 +782,34 @@ export function OrgChartPage({
             const head = db.employees.find((e) => e.id === dept.headEmployeeId);
             const otherMembers = head ? members.filter((e) => e.id !== head.id) : members;
             const childCount = companyDepts.filter((d) => d.parentDepartmentId === dept.id).length;
+            const isCollapsed = collapsedDeptIds.has(dept.id);
 
             return (
               <div
                 key={dept.id}
-                className={`flex flex-col rounded-3xl border border-slate-200 border-r-4 bg-white p-5 shadow-xs transition hover:shadow-md ${DEPT_TONE_RING[dept.colorTone]}`}
+                className={`flex flex-col rounded-3xl border border-slate-200 border-r-4 bg-white shadow-xs transition hover:shadow-md ${
+                  isCollapsed ? 'p-4' : 'p-5'
+                } ${DEPT_TONE_RING[dept.colorTone]}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => setFocusedDeptId(focusedDeptId === dept.id ? null : dept.id)}
-                    className="min-w-0 text-right"
+                    className="min-w-0 flex-1 text-right"
                   >
                     <div className="flex items-center gap-2">
                       <h3 className="truncate text-sm font-extrabold text-slate-900 hover:text-blue-900">
                         {dept.name}
                       </h3>
                     </div>
-                    <div className="mt-1 flex items-center gap-2">
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
                       <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
                         {dept.code}
                       </span>
-                      {childCount > 0 && (
+                      <Badge tone="sage" className="tabular-nums">
+                        {toPersianDigits(members.length)} عضو
+                      </Badge>
+                      {!isCollapsed && childCount > 0 && (
                         <Badge tone="ice" className="tabular-nums">
                           {toPersianDigits(childCount)} زیرمجموعه
                         </Badge>
@@ -764,157 +817,179 @@ export function OrgChartPage({
                     </div>
                   </button>
 
-                  {canManage && (
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => openEditDept(dept)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
-                        aria-label="ویرایش دپارتمان"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteDept(dept)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
-                        aria-label="حذف دپارتمان"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <p className="mt-2.5 text-xs leading-5 text-slate-600">{dept.description}</p>
-
-                {head && (
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-slate-50 p-2.5 transition hover:bg-sky-50">
+                  <div className="flex shrink-0 items-center gap-1">
+                    {canManage && !isCollapsed && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditDept(dept)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-900"
+                          aria-label="ویرایش دپارتمان"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDept(dept)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-orange-50 hover:text-orange-700"
+                          aria-label="حذف دپارتمان"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
-                      onClick={() => onOpenEmployeeProfile(head.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
+                      onClick={() => toggleDeptCollapse(dept.id)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={isCollapsed ? `باز کردن ${dept.name}` : `جمع کردن ${dept.name}`}
+                      title={isCollapsed ? 'باز کردن کارت' : 'جمع کردن کارت'}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-blue-300 hover:bg-sky-50 hover:text-blue-900"
                     >
-                      <Avatar
-                        initials={head.avatarInitials}
-                        styleIndex={head.avatarStyle}
-                        photoUrl={head.avatarPhotoUrl}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-semibold text-slate-400">
-                          مسئول دپارتمان
-                        </div>
-                        <div className="truncate text-xs font-bold text-slate-900">
-                          {head.fullName}
-                        </div>
-                      </div>
+                      {isCollapsed ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronUp className="h-4 w-4" />
+                      )}
                     </button>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => openEditEmployee(head)}
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-blue-900"
-                        aria-label="ویرایش مسئول دپارتمان"
-                      >
-                        <Edit3 className="h-3 w-3" />
-                      </button>
-                    )}
                   </div>
-                )}
-
-                <div className="mt-4 flex-1 border-t border-slate-100 pt-3">
-                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                    <span className="inline-flex items-center gap-1 font-semibold">
-                      <Users className="h-3.5 w-3.5" />
-                      {head ? 'سایر اعضای فعال' : 'اعضای فعال'} (
-                      {toPersianDigits(otherMembers.length)})
-                    </span>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => openAddEmployee(dept)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-blue-900 transition hover:bg-sky-100"
-                      >
-                        <UserPlus className="h-3 w-3" />
-                        افزودن همکار
-                      </button>
-                    )}
-                  </div>
-
-                  {otherMembers.length === 0 ? (
-                    <p className="text-[11px] text-slate-400">
-                      {head
-                        ? 'در حال حاضر عضو دیگری در این دپارتمان ثبت نشده است.'
-                        : 'عضوی به این دپارتمان اختصاص نیافته است.'}
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {otherMembers.map((emp) => {
-                        const membership = emp.memberships.find((m) => m.departmentId === dept.id);
-                        const isMultiCompany = emp.memberships.length > 1;
-                        return (
-                          <div
-                            key={emp.id}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-2.5 py-2 transition hover:border-sky-200 hover:bg-sky-50/40"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => onOpenEmployeeProfile(emp.id)}
-                              className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
-                            >
-                              <Avatar
-                                initials={emp.avatarInitials}
-                                styleIndex={emp.avatarStyle}
-                                photoUrl={emp.avatarPhotoUrl}
-                                size="xs"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="truncate text-xs font-bold text-slate-900">
-                                    {emp.fullName}
-                                  </span>
-                                  {isMultiCompany && (
-                                    <span
-                                      title="فعال در بیش از یک شرکت تابعه"
-                                      className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800"
-                                    >
-                                      {toPersianDigits(emp.memberships.length)} شرکت
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="truncate text-[10px] text-slate-500">
-                                  {membership?.roleTitle ?? emp.primaryTitle}
-                                </div>
-                              </div>
-                            </button>
-                            {canManage && (
-                              <div className="flex shrink-0 items-center gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditEmployee(emp)}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-900"
-                                  aria-label="ویرایش عضو"
-                                >
-                                  <Edit3 className="h-3 w-3" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveFromDept(emp, dept)}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700"
-                                  title="حذف از این واحد"
-                                  aria-label="حذف از این واحد"
-                                >
-                                  <UserMinus className="h-3 w-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
+
+                {!isCollapsed && (
+                  <>
+                    <p className="mt-2.5 text-xs leading-5 text-slate-600">{dept.description}</p>
+
+                    {head && (
+                      <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-slate-50 p-2.5 transition hover:bg-sky-50">
+                        <button
+                          type="button"
+                          onClick={() => onOpenEmployeeProfile(head.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
+                        >
+                          <Avatar
+                            initials={head.avatarInitials}
+                            styleIndex={head.avatarStyle}
+                            photoUrl={head.avatarPhotoUrl}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-[10px] font-semibold text-slate-400">
+                              مسئول دپارتمان
+                            </div>
+                            <div className="truncate text-xs font-bold text-slate-900">
+                              {head.fullName}
+                            </div>
+                          </div>
+                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => openEditEmployee(head)}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-blue-900"
+                            aria-label="ویرایش مسئول دپارتمان"
+                          >
+                            <Edit3 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-4 flex-1 border-t border-slate-100 pt-3">
+                      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          <Users className="h-3.5 w-3.5" />
+                          {head ? 'سایر اعضای فعال' : 'اعضای فعال'} (
+                          {toPersianDigits(otherMembers.length)})
+                        </span>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => openAddEmployee(dept)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-bold text-blue-900 transition hover:bg-sky-100"
+                          >
+                            <UserPlus className="h-3 w-3" />
+                            افزودن همکار
+                          </button>
+                        )}
+                      </div>
+
+                      {otherMembers.length === 0 ? (
+                        <p className="text-[11px] text-slate-400">
+                          {head
+                            ? 'در حال حاضر عضو دیگری در این دپارتمان ثبت نشده است.'
+                            : 'عضوی به این دپارتمان اختصاص نیافته است.'}
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {otherMembers.map((emp) => {
+                            const membership = emp.memberships.find(
+                              (m) => m.departmentId === dept.id,
+                            );
+                            const isMultiCompany = emp.memberships.length > 1;
+                            return (
+                              <div
+                                key={emp.id}
+                                className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-2.5 py-2 transition hover:border-sky-200 hover:bg-sky-50/40"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenEmployeeProfile(emp.id)}
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 text-right"
+                                >
+                                  <Avatar
+                                    initials={emp.avatarInitials}
+                                    styleIndex={emp.avatarStyle}
+                                    photoUrl={emp.avatarPhotoUrl}
+                                    size="xs"
+                                  />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="truncate text-xs font-bold text-slate-900">
+                                        {emp.fullName}
+                                      </span>
+                                      {isMultiCompany && (
+                                        <span
+                                          title="فعال در بیش از یک شرکت تابعه"
+                                          className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800"
+                                        >
+                                          {toPersianDigits(emp.memberships.length)} شرکت
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="truncate text-[10px] text-slate-500">
+                                      {membership?.roleTitle ?? emp.primaryTitle}
+                                    </div>
+                                  </div>
+                                </button>
+                                {canManage && (
+                                  <div className="flex shrink-0 items-center gap-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditEmployee(emp)}
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-blue-900"
+                                      aria-label="ویرایش عضو"
+                                    >
+                                      <Edit3 className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveFromDept(emp, dept)}
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-orange-50 hover:text-orange-700"
+                                      title="حذف از این واحد"
+                                      aria-label="حذف از این واحد"
+                                    >
+                                      <UserMinus className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             );
           })}

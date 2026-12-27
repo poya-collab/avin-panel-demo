@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { BrandIconKey, Company, UserRole } from '../../types';
 import { companyService } from '../../services/companyService';
+import { getTodayJalali } from '../../utils/jalali';
 import { companyCreateSchema, type CompanyCreateInput } from '../../utils/schemas';
 import { SubsidiaryIcon } from '../layout/SubsidiaryIcon';
 import { Modal } from '../ui/Modal';
@@ -35,11 +36,12 @@ export function CreateCompanyModal({
   activeRole,
   onCreated,
 }: CreateCompanyModalProps) {
+  const currentJalaliYear = String(getTodayJalali().year);
   const [form, setForm] = useState<CompanyCreateInput>({
     nameFa: '',
     nameEn: '',
     code: '',
-    establishedYear: '1405',
+    establishedYear: currentJalaliYear,
     headquarters: 'تهران',
     focusArea: '',
     primaryColor: '#1E3A8A',
@@ -61,7 +63,7 @@ export function CreateCompanyModal({
         nameFa: '',
         nameEn: '',
         code: '',
-        establishedYear: '1405',
+        establishedYear: currentJalaliYear,
         headquarters: 'تهران',
         focusArea: '',
         primaryColor: '#1E3A8A',
@@ -128,7 +130,7 @@ export function CreateCompanyModal({
               type="text"
               value={form.establishedYear}
               onChange={(e) => setForm({ ...form, establishedYear: e.target.value })}
-              placeholder="1405"
+              placeholder={currentJalaliYear}
               className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
             />
           </div>

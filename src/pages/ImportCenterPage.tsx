@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
   Building2,
@@ -19,7 +18,7 @@ import { academyService } from '../services/academyService';
 import { orgService } from '../services/orgService';
 import { portfolioService } from '../services/portfolioService';
 import { generateUniqueHandle } from '../utils/handleGenerator';
-import { jalaliKeyToIsoDate } from '../utils/jalali';
+import { getTodayJalali, jalaliKeyToIsoDate } from '../utils/jalali';
 import {
   canAccessDataImport,
   canAccessResumeBank,
@@ -703,7 +702,8 @@ export function ImportCenterPage({
     }
   };
 
-  const handleDownloadTemplate = (spec = moduleSpec) => {
+  const handleDownloadTemplate = async (spec = moduleSpec) => {
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet([spec.sampleRow]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Template');
@@ -714,7 +714,7 @@ export function ImportCenterPage({
     if (!file) return;
     setParseError('');
     try {
-      const buffer = await file.arrayBuffer();
+      const [buffer, XLSX] = await Promise.all([file.arrayBuffer(), import('xlsx')]);
       const workbook = XLSX.read(buffer, { type: 'array' });
       const sheetName = workbook.SheetNames[0];
       if (!sheetName) throw new Error('فایل اکسل فاقد شیت معتبر است.');
@@ -827,7 +827,7 @@ export function ImportCenterPage({
     };
 
     const batchTakenHandles = db.employees.map((e) => e.handle);
-    const currentJalaliYear = 1405;
+    const currentJalaliYear = getTodayJalali().year;
 
     // Pre-build fuzzy lookup maps for existing employees (honorific-stripped key, personnel code, email)
     const existingByMatchKey = new Map<string, Employee>();
@@ -1311,7 +1311,8 @@ export function ImportCenterPage({
     setStep(1);
   };
 
-  const handleExportDynamic = (ds: DynamicImportDataset) => {
+  const handleExportDynamic = async (ds: DynamicImportDataset) => {
+    const XLSX = await import('xlsx');
     const ws = XLSX.utils.json_to_sheet(ds.rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Data');
@@ -1319,7 +1320,8 @@ export function ImportCenterPage({
     onNotify('فایل اکسل داده‌های پویا دریافت شد.');
   };
 
-  const handleExport = (kind: 'employees' | 'drugs' | 'candidates') => {
+  const handleExport = async (kind: 'employees' | 'drugs' | 'candidates') => {
+    const XLSX = await import('xlsx');
     if (kind === 'employees') {
       const customKeys = Array.from(
         new Set(db.employees.flatMap((e) => Object.keys(e.customFields ?? {}))),

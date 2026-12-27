@@ -13,7 +13,13 @@ import {
   canManageOrgStructure,
   type PermissionOverrides,
 } from '../utils/permissions';
-import { formatTimeNowFa, generateId, normalizePhoneDigits } from '../utils/persian';
+import { getTodayJalali } from '../utils/jalali';
+import {
+  formatTimeNowFa,
+  generateId,
+  normalizePhoneDigits,
+  toPersianDigits,
+} from '../utils/persian';
 import { buildEmployeeMatchKey, normalizePersianName } from '../utils/textNormalize';
 import {
   departmentSchema,
@@ -256,7 +262,11 @@ export const orgService = {
       managerId: parsed.managerId ?? null,
       customFields: parsed.customFields,
       roleHistory: [
-        { roleTitle: parsed.primaryTitle, companyName: 'گروه دارویی اوین', period: '۱۴۰۵ تاکنون' },
+        {
+          roleTitle: parsed.primaryTitle,
+          companyName: 'گروه دارویی اوین',
+          period: `${toPersianDigits(getTodayJalali().year)} تاکنون`,
+        },
       ],
       achievements: ['همکار تازه‌وارد گروه دارویی اوین'],
       memberships: parsed.memberships,

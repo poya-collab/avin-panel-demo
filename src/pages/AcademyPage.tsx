@@ -183,7 +183,7 @@ export function AcademyPage({
     title: '',
     category: 'SOP تضمین کیفیت',
     version: 'Rev 01',
-    approvalDate: '۱۴۰۵/۱۰/۰۱',
+    approvalDate: toPersianDigits(formatJalaliKey(getTodayJalali()).replace(/-/g, '/')),
     ownerDepartment: 'تضمین کیفیت',
     ownerName: '',
     status: 'مصوب',
@@ -360,7 +360,7 @@ export function AcademyPage({
       title: '',
       category: 'SOP تضمین کیفیت',
       version: 'Rev 01',
-      approvalDate: '۱۴۰۵/۱۰/۰۱',
+      approvalDate: toPersianDigits(formatJalaliKey(getTodayJalali()).replace(/-/g, '/')),
       ownerDepartment: 'تضمین کیفیت',
       ownerName: 'سارا کاظمی',
       status: 'مصوب',
@@ -522,7 +522,9 @@ export function AcademyPage({
     }
     const normalizedDate = toEnglishDigits(interviewDate).trim().replace(/\//g, '-');
     if (!/^14\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(normalizedDate)) {
-      setInterviewError('فرمت تاریخ مصاحبه معتبر نیست (مثلاً ۱۴۰۵/۱۰/۰۵ یا 1405-10-05).');
+      setInterviewError(
+        `فرمت تاریخ مصاحبه معتبر نیست (مثلاً ${toPersianDigits(getTodayJalali().year)}/۱۰/۰۵ یا ${getTodayJalali().year}-10-05).`,
+      );
       return;
     }
     const normalizedTime = toEnglishDigits(interviewTime).trim();
@@ -2217,7 +2219,7 @@ export function AcademyPage({
                         dir="ltr"
                         value={interviewDate}
                         onChange={(e) => setInterviewDate(e.target.value)}
-                        placeholder="1405-10-05"
+                        placeholder={formatJalaliKey(getTodayJalali())}
                         className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-left text-xs tabular-nums"
                       />
                       <input

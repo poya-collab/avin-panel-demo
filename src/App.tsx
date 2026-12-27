@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ChatDrawer } from './components/chat/ChatDrawer';
 import { HrAnalyticsDrawer } from './components/dashboard/HrAnalyticsDrawer';
@@ -70,6 +70,26 @@ export function App() {
   const [portfolioExpiryFilter, setPortfolioExpiryFilter] = useState<'all' | 'expiring'>('all');
   const [profileModalEmployeeId, setProfileModalEmployeeId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const displayToast = (message: string, durationMs = 3200) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const unsubscribe = dataStore.subscribe(setDb);
@@ -78,8 +98,7 @@ export function App() {
 
   useEffect(() => {
     return onStorageError((message) => {
-      setToast(message);
-      setTimeout(() => setToast(null), 4500);
+      displayToast(message, 4500);
     });
   }, []);
 
@@ -90,8 +109,7 @@ export function App() {
   }, []);
 
   const showToast = (message: string) => {
-    setToast(message);
-    setTimeout(() => setToast(null), 3200);
+    displayToast(message, 3200);
   };
 
   const navigate = (nextRoute: RouteId) => {

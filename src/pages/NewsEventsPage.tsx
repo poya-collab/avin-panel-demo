@@ -19,6 +19,7 @@ import type {
   UserRole,
 } from '../types';
 import { dashboardService } from '../services/dashboardService';
+import { formatJalaliDisplay, formatJalaliKey, getTodayJalali } from '../utils/jalali';
 import { hasPermission } from '../utils/permissions';
 import { formatNumberFa, toPersianDigits } from '../utils/persian';
 import { newsEventSchema, type NewsEventInput } from '../utils/schemas';
@@ -56,12 +57,13 @@ const BANNER_TONES = {
   amber: 'from-slate-900 to-amber-700',
 };
 
+const CURRENT_JALALI = getTodayJalali();
 const EMPTY_FORM: NewsEventInput = {
   title: '',
   summary: '',
   content: '',
-  year: '1405',
-  dateLabel: '۰۱ دی ۱۴۰۵',
+  year: String(CURRENT_JALALI.year),
+  dateLabel: formatJalaliDisplay(formatJalaliKey(CURRENT_JALALI)),
   location: 'دفتر مرکزی گروه اوین',
   eventType: 'خبر سازمانی',
   pharmaCategory: 'عمومی و سازمانی',

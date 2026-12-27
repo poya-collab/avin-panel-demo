@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Search, ShieldCheck } from 'lucide-react';
 import type { Employee, UserRole } from '../../types';
 import { orgService } from '../../services/orgService';
 import { hasPermission, OVERRIDEABLE_PERMISSIONS, ROLE_LABELS } from '../../utils/permissions';
+import { normalizePersianName } from '../../utils/textNormalize';
 import { Avatar } from '../ui/Avatar';
 import { Modal } from '../ui/Modal';
 
@@ -22,6 +23,13 @@ export function PermissionsModal({
   onNotify,
 }: PermissionsModalProps) {
   const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredEmployees = useMemo(() => {
+    const q = normalizePersianName(searchQuery).toLowerCase();
+    if (!q) return employees;
+    return employees.filter((emp) => normalizePersianName(emp.fullName).toLowerCase().includes(q));
+  }, [employees, searchQuery]);
 
   const handleToggle = (
     emp: Employee,
@@ -49,9 +57,21 @@ export function PermissionsModal({
         <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50/70 px-4 py-2.5 text-xs text-blue-950">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-900" />
           <span>
-            تغییرات بلافاصله در منو، دکمه‌ها و کنترل‌های سرویس اعمال می‌شوند. در نسخه سرور (فاز ۲)،
-            این ماتریس از طریق توکن احراز هویت سمت سرور نیز اجبار می‌شود.
+            تغییر هر کلید، دسترسی آن همکار را بلافاصله در منو و بخش‌های مختلف پورتال فعال یا غیرفعال
+            می‌کند.
           </span>
+        </div>
+
+        <div className="relative max-w-sm">
+          <Search className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="جستجوی نام همکار..."
+            aria-label="جستجوی نام همکار"
+            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pr-9 pl-3 text-xs text-slate-900 outline-none transition focus:border-blue-900 focus:bg-white"
+          />
         </div>
 
         {error && (
@@ -74,53 +94,64 @@ export function PermissionsModal({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {employees.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-slate-50/70">
-                    <td className="sticky right-0 bg-white px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <Avatar
-                          initials={emp.avatarInitials}
-                          styleIndex={emp.avatarStyle}
-                          photoUrl={emp.avatarPhotoUrl}
-                          size="xs"
-                        />
-                        <div className="min-w-0">
-                          <div className="truncate font-bold text-slate-900">{emp.fullName}</div>
-                          <div className="text-[10px] text-slate-500">
-                            {ROLE_LABELS[emp.systemRole]}
+                {filteredEmployees.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={OVERRIDEABLE_PERMISSIONS.length + 1}
+                      className="px-4 py-8 text-center text-xs text-slate-400"
+                    >
+                      همکاری با این نام یافت نشد.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredEmployees.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-slate-50/70">
+                      <td className="sticky right-0 bg-white px-3.5 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <Avatar
+                            initials={emp.avatarInitials}
+                            styleIndex={emp.avatarStyle}
+                            photoUrl={emp.avatarPhotoUrl}
+                            size="xs"
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-slate-900">{emp.fullName}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {ROLE_LABELS[emp.systemRole]}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    {OVERRIDEABLE_PERMISSIONS.map((perm) => {
-                      const enabled = hasPermission(
-                        emp.systemRole,
-                        perm.key,
-                        emp.permissionOverrides,
-                      );
-                      return (
-                        <td key={perm.key} className="px-2 py-2.5 text-center">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={enabled}
-                            aria-label={`${perm.label} برای ${emp.fullName}`}
-                            onClick={() => handleToggle(emp, perm.key, enabled)}
-                            className={`relative inline-flex h-5 w-9 cursor-pointer items-center rounded-full transition ${
-                              enabled ? 'bg-blue-900' : 'bg-slate-300'
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
-                                enabled ? '-translate-x-4.5' : '-translate-x-1'
+                      </td>
+                      {OVERRIDEABLE_PERMISSIONS.map((perm) => {
+                        const enabled = hasPermission(
+                          emp.systemRole,
+                          perm.key,
+                          emp.permissionOverrides,
+                        );
+                        return (
+                          <td key={perm.key} className="px-2 py-2.5 text-center">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={enabled}
+                              aria-label={`${perm.label} برای ${emp.fullName}`}
+                              onClick={() => handleToggle(emp, perm.key, enabled)}
+                              className={`relative inline-flex h-5 w-9 cursor-pointer items-center rounded-full transition ${
+                                enabled ? 'bg-blue-900' : 'bg-slate-300'
                               }`}
-                            />
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                            >
+                              <span
+                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition ${
+                                  enabled ? '-translate-x-4.5' : '-translate-x-1'
+                                }`}
+                              />
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

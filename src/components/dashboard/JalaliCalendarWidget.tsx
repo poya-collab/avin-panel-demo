@@ -306,8 +306,80 @@ export function JalaliCalendarWidget({
         }
       }
     }
+
+    // Dynamically project active employees' Jalali birthdays onto visible year(s)
+    if (categoryFilter === 'all' || categoryFilter === 'مناسبت') {
+      const years = new Set<number>([
+        jYear,
+        Number(rangeStartStr.slice(0, 4)) || jYear,
+        Number(rangeEndStr.slice(0, 4)) || jYear,
+      ]);
+      const existingBirthdayKeys = new Set(
+        results.filter((e) => e.category === 'مناسبت').map((e) => `${e.dateJalali}|${e.title}`),
+      );
+      for (const emp of employees) {
+        if (!emp.birthMonthDay) continue;
+        const match = /^(\d{1,2})[-/](\d{1,2})$/.exec(emp.birthMonthDay.trim());
+        if (!match) continue;
+        const mm = Number(match[1]);
+        const dd = Number(match[2]);
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31) continue;
+
+        const primaryCompany = emp.memberships.find((m) => m.isPrimary)?.companyId ?? 'group';
+        if (
+          activeCompanyId !== 'all' &&
+          primaryCompany !== 'group' &&
+          primaryCompany !== activeCompanyId &&
+          !emp.memberships.some((m) => m.companyId === activeCompanyId)
+        ) {
+          continue;
+        }
+
+        for (const yr of years) {
+          const { daysInMonth } = getJalaliMonthMeta(yr, mm);
+          const occKey = formatJalaliKey({ year: yr, month: mm, day: Math.min(dd, daysInMonth) });
+          const occDate = jalaliKeyToDate(occKey);
+          if (!occDate) continue;
+          if (
+            occDate.getTime() < rangeStartDate.getTime() ||
+            occDate.getTime() > rangeEndDate.getTime()
+          ) {
+            continue;
+          }
+          const title = `تولد ${emp.fullName}`;
+          const dup = Array.from(existingBirthdayKeys).some(
+            (k) => k.startsWith(`${occKey}|`) && k.includes(emp.fullName),
+          );
+          if (dup) continue;
+          results.push({
+            id: `bday__${emp.id}__${occKey}`,
+            title,
+            dateJalali: occKey,
+            timeLabel: '09:00',
+            location: 'ستاد گروه اوین',
+            description: `یادآور خودکار تولد ${emp.fullName} (${emp.primaryTitle}) بر اساس اطلاعات پرسنلی.`,
+            category: 'مناسبت',
+            scope: 'holding',
+            companyId: primaryCompany,
+            createdByUserId: 'system-birthday',
+          });
+        }
+      }
+    }
+
     return results;
-  }, [filteredEvents, calendarMode, jYear, jMonth, gYear, gMonth, selectedDayKey]);
+  }, [
+    filteredEvents,
+    calendarMode,
+    jYear,
+    jMonth,
+    gYear,
+    gMonth,
+    selectedDayKey,
+    employees,
+    categoryFilter,
+    activeCompanyId,
+  ]);
 
   const dayEventsMap = useMemo(() => {
     const map = new Map<string, CalendarEvent[]>();
@@ -437,12 +509,7 @@ export function JalaliCalendarWidget({
     if (!deleteEventTarget) return;
     const baseId = deleteEventTarget.id.split('__')[0];
     try {
-      calendarService.deleteEvent(
-        baseId,
-        currentUserId,
-        activeRole,
-        permissionOverrides,
-      );
+      calendarService.deleteEvent(baseId, currentUserId, activeRole, permissionOverrides);
       setDetailEvent(null);
       onNotify('برنامه از تقویم حذف شد.');
     } catch (err) {
@@ -935,7 +1002,8 @@ export function JalaliCalendarWidget({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-              {canEditCalendarEvent(
+              {!detailEvent.id.startsWith('bday__') &&
+              canEditCalendarEvent(
                 activeRole,
                 currentUserId,
                 detailEvent.scope,

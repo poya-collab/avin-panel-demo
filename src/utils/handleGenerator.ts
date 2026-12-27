@@ -13,6 +13,7 @@ const PERSIAN_WORD_MAP: Record<string, string> = {
   مهسا: 'mahsa',
   میلاد: 'milad',
   سارا: 'sara',
+  سمانه: 'samaneh',
   سعید: 'saeed',
   سینا: 'sina',
   سپهر: 'sepehr',
@@ -22,6 +23,7 @@ const PERSIAN_WORD_MAP: Record<string, string> = {
   نرگس: 'narges',
   نیما: 'nima',
   نوید: 'navid',
+  پانیذ: 'paniz',
   پویا: 'poya',
   پرستو: 'parastoo',
   پیام: 'payam',
@@ -45,6 +47,8 @@ const PERSIAN_WORD_MAP: Record<string, string> = {
   بهرام: 'bahram',
   بهروز: 'behrouz',
   پریسا: 'parisa',
+  خسروی: 'khosravi',
+  سبحانی: 'sobhani',
   رادمهر: 'radmehr',
   رضایی: 'rezaei',
   کاظمی: 'kazemi',
@@ -153,15 +157,82 @@ function transliterateWord(word: string): string {
     .slice(0, 18);
 }
 
+const HONORIFIC_PREFIXES = [
+  'سرکار خانم دکتر',
+  'جناب آقای دکتر',
+  'سرکار خانم مهندس',
+  'جناب آقای مهندس',
+  'سرکار خانم',
+  'جناب آقای',
+  'خانم دکتر',
+  'آقای دکتر',
+  'آقا دکتر',
+  'خانم مهندس',
+  'آقای مهندس',
+  'خانم استاد',
+  'آقای استاد',
+  'خانم',
+  'آقای',
+  'آقا',
+  'دکتر',
+  'مهندس',
+  'استاد',
+  'سرکار',
+  'جناب',
+  'dr.',
+  'dr',
+  'mr.',
+  'mr',
+  'mrs.',
+  'mrs',
+  'ms.',
+  'ms',
+];
+
+const GLUED_TITLE_RE = /^(?:دکتر|مهندس|استاد)(?=[\u0600-\u06FF]{2,})/;
+
+function stripHonorifics(raw: string): string {
+  let text = raw
+    .replace(/[\u200c\u200f]/g, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Iteratively remove leading honorifics (spaced or glued like "دکترسمانه")
+  for (let pass = 0; pass < 5; pass++) {
+    const before = text;
+    const lower = text.toLowerCase();
+    let stripped = false;
+    for (const prefix of HONORIFIC_PREFIXES) {
+      if (lower.startsWith(`${prefix} `)) {
+        text = text.slice(prefix.length).trim();
+        stripped = true;
+        break;
+      }
+      if (
+        GLUED_TITLE_RE.test(text) &&
+        (prefix === 'دکتر' || prefix === 'مهندس' || prefix === 'استاد')
+      ) {
+        if (text.startsWith(prefix)) {
+          text = text.slice(prefix.length).trim();
+          stripped = true;
+          break;
+        }
+      }
+    }
+    if (!stripped || text === before) break;
+  }
+  return text;
+}
+
 /**
- * Generates a clean Latin corporate handle (e.g. `a.rezaei`) from a Persian or English name.
+ * Generates a clean Latin corporate handle (e.g. `s.khosravi`, `h.sobhani`)
+ * from a Persian or English name after stripping honorifics and titles.
  */
 export function buildBaseHandle(fullName: string): string {
-  const parts = fullName
-    .replace(/[\u200c]/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const cleaned = stripHonorifics(fullName);
+  const parts = cleaned.trim().split(/\s+/).filter(Boolean);
 
   if (parts.length === 0) return 'user';
   if (parts.length === 1) {

@@ -606,6 +606,7 @@ export function ImportCenterPage({
   const [parseError, setParseError] = useState('');
   const [commitReport, setCommitReport] = useState<{
     inserted: number;
+    createdDepartmentsCount: number;
     failures: Array<{ rowNumber: number; summary: string; reason: string }>;
     extraColumnsCount: number;
   } | null>(null);
@@ -693,6 +694,11 @@ export function ImportCenterPage({
   }, [headers, mapping, target]);
 
   const validatedRows = useMemo(() => {
+    const isExecutiveDeptName = (normName: string) =>
+      normName.includes('دفتر مدیریت عامل') ||
+      normName.includes('مدیریت عامل') ||
+      normName.includes('مدیرعامل');
+
     const resolveCompanyId = (raw: unknown, fallbackId: string): string => {
       const val = String(raw ?? '').trim();
       if (!val) return fallbackId;
@@ -710,27 +716,49 @@ export function ImportCenterPage({
       return matched?.id ?? fallbackId;
     };
 
-    const resolveDepartmentId = (raw: unknown, companyId: string): string => {
-      const val = String(raw ?? '').trim();
+    const resolveEmployeeDepartmentTarget = (
+      rawDept: string,
+      companyId: string,
+      primaryTitle: string,
+    ): { departmentId: string; createDeptName: string | null } => {
+      const cleanDept = rawDept.replace(/\s+/g, ' ').trim();
+      const normTitle = normalizeText(primaryTitle);
+      const isCeo = normTitle.includes('مدیرعامل') || normTitle.includes('مدیر عامل');
       const companyDepts = db.departments.filter((d) => d.companyId === companyId);
-      if (!val) return companyDepts[0]?.id ?? db.departments[0]?.id ?? '';
-      const norm = normalizeText(val);
-      const matchInCompany = companyDepts.find(
-        (d) =>
+
+      // Keep CEO strictly isolated in the executive office department
+      if (isCeo) {
+        const execDept =
+          companyDepts.find((d) => isExecutiveDeptName(normalizeText(d.name))) ??
+          db.departments.find((d) => isExecutiveDeptName(normalizeText(d.name)));
+        if (execDept) {
+          return { departmentId: execDept.id, createDeptName: null };
+        }
+        return { departmentId: '__AUTO_DEPT__', createDeptName: 'دفتر مدیریت عامل' };
+      }
+
+      // Never dump non-CEO employees into executive office when department is blank
+      const effectiveName = cleanDept || 'عمومی و ستادی';
+      const norm = normalizeText(effectiveName);
+
+      // Only match non-executive departments (unless user explicitly typed executive office)
+      const explicitExec = isExecutiveDeptName(norm);
+      const matchInCompany = companyDepts.find((d) => {
+        const dNorm = normalizeText(d.name);
+        if (!explicitExec && isExecutiveDeptName(dNorm)) return false;
+        return (
           normalizeText(d.id) === norm ||
           normalizeText(d.code) === norm ||
-          normalizeText(d.name) === norm ||
-          normalizeText(d.name).includes(norm) ||
-          norm.includes(normalizeText(d.name)),
-      );
-      if (matchInCompany) return matchInCompany.id;
-      const anyMatch = db.departments.find(
-        (d) =>
-          normalizeText(d.id) === norm ||
-          normalizeText(d.code) === norm ||
-          normalizeText(d.name) === norm,
-      );
-      return anyMatch?.id ?? companyDepts[0]?.id ?? '';
+          dNorm === norm ||
+          dNorm.includes(norm) ||
+          (dNorm.length >= 3 && norm.includes(dNorm))
+        );
+      });
+      if (matchInCompany) {
+        return { departmentId: matchInCompany.id, createDeptName: null };
+      }
+
+      return { departmentId: '__AUTO_DEPT__', createDeptName: effectiveName };
     };
 
     const batchTakenHandles = db.employees.map((e) => e.handle);
@@ -767,7 +795,13 @@ export function ImportCenterPage({
       if (target === 'employees') {
         const fullName = mapped.fullName ?? '';
         const companyId = resolvedCompanyId;
-        const departmentId = resolveDepartmentId(mapped.departmentId, companyId);
+        const primaryTitle = mapped.primaryTitle || 'همکار';
+        const deptResolution = resolveEmployeeDepartmentTarget(
+          mapped.departmentId ?? '',
+          companyId,
+          primaryTitle,
+        );
+        const departmentId = deptResolution.departmentId;
 
         // Preserve extra HR fields safely without rejecting rows
         if (mapped.personnelCode) customFields['شماره پرسنلی'] = mapped.personnelCode;
@@ -821,7 +855,6 @@ export function ImportCenterPage({
           : generateUniqueHandle(fullName || `user${index + 1}`, batchTakenHandles);
         batchTakenHandles.push(safeHandle);
 
-        const primaryTitle = mapped.primaryTitle || 'همکار';
         const educationLevel = normalizeEducationLevel(mapped.educationLevel ?? '');
 
         const res = employeeSchema.safeParse({
@@ -858,6 +891,8 @@ export function ImportCenterPage({
           customFields,
           valid: res.success,
           data: res.success ? res.data : null,
+          autoCreateDeptName: deptResolution.createDeptName,
+          targetCompanyId: companyId,
           error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
         };
       }
@@ -944,6 +979,7 @@ export function ImportCenterPage({
       writeStorage(DYNAMIC_STORAGE_KEY, updated);
       setCommitReport({
         inserted: validDynamic.length,
+        createdDepartmentsCount: 0,
         failures: [],
         extraColumnsCount: headers.length,
       });
@@ -959,6 +995,8 @@ export function ImportCenterPage({
     }
 
     let inserted = 0;
+    let createdDepartmentsCount = 0;
+    const autoDeptCache = new Map<string, string>();
     const failures: Array<{ rowNumber: number; summary: string; reason: string }> = [];
     validatedRows.forEach((row) => {
       const summary =
@@ -977,10 +1015,37 @@ export function ImportCenterPage({
       }
       try {
         if (target === 'employees') {
-          orgService.addEmployee(
-            row.data as Parameters<typeof orgService.addEmployee>[0],
-            activeRole,
-          );
+          const empPayload = row.data as Parameters<typeof orgService.addEmployee>[0];
+          const autoDeptName =
+            'autoCreateDeptName' in row ? (row.autoCreateDeptName as string | null) : null;
+          if (autoDeptName && empPayload.memberships[0]) {
+            const compId = empPayload.memberships[0].companyId;
+            const cacheKey = `${compId}:${normalizeText(autoDeptName)}`;
+            let realDeptId = autoDeptCache.get(cacheKey);
+            if (!realDeptId) {
+              const comp = db.companies.find((c) => c.id === compId);
+              const prefix = (comp?.code || 'DEP').toUpperCase().slice(0, 4);
+              const isExec =
+                normalizeText(autoDeptName).includes('مدیریت عامل') ||
+                normalizeText(autoDeptName).includes('مدیرعامل');
+              const createdDept = orgService.addDepartment({
+                companyId: compId,
+                name: autoDeptName,
+                code: `${prefix}-U${String(createdDepartmentsCount + 1).padStart(2, '0')}`,
+                description: `واحد ${autoDeptName} (ایجادشده خودکار از فایل اکسل پرسنلی)`,
+                parentDepartmentId: null,
+                headEmployeeId: null,
+                colorTone: isExec ? 'navy' : 'blue',
+              });
+              realDeptId = createdDept.id;
+              autoDeptCache.set(cacheKey, realDeptId);
+              createdDepartmentsCount += 1;
+            }
+            empPayload.memberships = empPayload.memberships.map((m, idx) =>
+              idx === 0 ? { ...m, departmentId: realDeptId } : m,
+            );
+          }
+          orgService.addEmployee(empPayload, activeRole);
         } else if (target === 'drugs') {
           portfolioService.addDrug(
             row.data as Parameters<typeof portfolioService.addDrug>[0],
@@ -1002,9 +1067,14 @@ export function ImportCenterPage({
         });
       }
     });
-    setCommitReport({ inserted, failures, extraColumnsCount: unmappedExtraHeaders.length });
+    setCommitReport({
+      inserted,
+      createdDepartmentsCount,
+      failures,
+      extraColumnsCount: unmappedExtraHeaders.length,
+    });
     onNotify(
-      `${formatNumberFa(inserted)} ردیف معتبر با موفقیت ثبت شد (${formatNumberFa(failures.length)} ردیف رد شد).`,
+      `${formatNumberFa(inserted)} ردیف معتبر ثبت شد${createdDepartmentsCount > 0 ? ` و ${formatNumberFa(createdDepartmentsCount)} واحد جدید ایجاد گردید` : ''} (${formatNumberFa(failures.length)} ردیف رد شد).`,
     );
     setRawRows([]);
     setSheetAoa([]);
@@ -1162,6 +1232,11 @@ export function ImportCenterPage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <Badge tone="sage">{formatNumberFa(commitReport.inserted)} ردیف ثبت شد</Badge>
+              {commitReport.createdDepartmentsCount > 0 && (
+                <Badge tone="blue">
+                  {formatNumberFa(commitReport.createdDepartmentsCount)} واحد جدید ایجاد شد
+                </Badge>
+              )}
               {commitReport.extraColumnsCount > 0 && (
                 <Badge tone="ice">
                   {formatNumberFa(commitReport.extraColumnsCount)} ستون جدید حفظ شد

@@ -3,8 +3,10 @@ import {
   Award,
   Briefcase,
   Building2,
+  Cake,
   Calendar,
   ExternalLink,
+  GraduationCap,
   Heart,
   Languages,
   Mail,
@@ -12,13 +14,14 @@ import {
   MessageSquare,
   Phone,
   Send,
+  Smartphone,
   UserCheck,
   Users,
 } from 'lucide-react';
 import type { Company, Department, Employee, UserRole } from '../../types';
-import { orgService } from '../../services/orgService';
+import { computeTenureDays, orgService } from '../../services/orgService';
 import { ROLE_LABELS } from '../../utils/permissions';
-import { formatIsoToJalaliDisplay } from '../../utils/jalali';
+import { formatIsoToJalaliDisplay, JALALI_MONTH_NAMES } from '../../utils/jalali';
 import { safeMailtoHref, toPersianDigits } from '../../utils/persian';
 import { Avatar } from '../ui/Avatar';
 import { Badge } from '../ui/Badge';
@@ -110,6 +113,25 @@ export function EmployeeProfileModal({
   const manager = employee.managerId
     ? employees.find((e) => e.id === employee.managerId)
     : undefined;
+
+  const tenureDays = computeTenureDays(employee.joinDate);
+  const birthDisplay = (() => {
+    const rawCustom = employee.customFields?.['تاریخ تولد']?.trim();
+    if (rawCustom) return toPersianDigits(rawCustom);
+    const md = employee.birthMonthDay?.trim();
+    if (!md) return '';
+    const match = md.match(/^(\d{1,2})[-/](\d{1,2})$/);
+    if (!match) return toPersianDigits(md);
+    const mIdx = Number(match[1]) - 1;
+    const day = Number(match[2]);
+    if (mIdx >= 0 && mIdx < 12 && day >= 1 && day <= 31) {
+      return `${toPersianDigits(day)} ${JALALI_MONTH_NAMES[mIdx]}`;
+    }
+    return toPersianDigits(md);
+  })();
+  const customFieldEntries = Object.entries(employee.customFields ?? {}).filter(
+    ([, v]) => v != null && String(v).trim() !== '',
+  );
 
   return (
     <Modal
@@ -243,22 +265,53 @@ export function EmployeeProfileModal({
               )}
 
               <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-slate-600">
-                <span className="inline-flex items-center gap-1">
-                  <Phone className="h-3.5 w-3.5 text-slate-400" />
-                  داخلی {toPersianDigits(employee.phoneExt)}
-                  {employee.directPhone ? ` • ${employee.directPhone}` : ''}
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                  {employee.officeLocation}
-                </span>
+                {(employee.phoneExt || employee.directPhone) && (
+                  <span className="inline-flex items-center gap-1">
+                    <Phone className="h-3.5 w-3.5 text-slate-400" />
+                    {employee.phoneExt ? `داخلی ${toPersianDigits(employee.phoneExt)}` : ''}
+                    {employee.phoneExt && employee.directPhone ? ' • ' : ''}
+                    {employee.directPhone ? toPersianDigits(employee.directPhone) : ''}
+                  </span>
+                )}
+                {employee.mobilePhone && (
+                  <span className="inline-flex items-center gap-1" dir="ltr">
+                    <Smartphone className="h-3.5 w-3.5 text-slate-400" />
+                    <span>{toPersianDigits(employee.mobilePhone)}</span>
+                  </span>
+                )}
+                {employee.email && (
+                  <span className="inline-flex items-center gap-1">
+                    <Mail className="h-3.5 w-3.5 text-slate-400" />
+                    <span dir="ltr" className="font-mono text-[10px]">
+                      {employee.email}
+                    </span>
+                  </span>
+                )}
+                {employee.educationLevel && (
+                  <span className="inline-flex items-center gap-1">
+                    <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
+                    {employee.educationLevel}
+                  </span>
+                )}
+                {birthDisplay && (
+                  <span className="inline-flex items-center gap-1">
+                    <Cake className="h-3.5 w-3.5 text-slate-400" />
+                    تولد: {birthDisplay}
+                  </span>
+                )}
+                {employee.officeLocation && (
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    {employee.officeLocation}
+                  </span>
+                )}
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Calendar className="h-3.5 w-3.5 text-slate-400" />
                   شروع: {formatIsoToJalaliDisplay(employee.joinDate)}
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums">
                   <Briefcase className="h-3.5 w-3.5 text-slate-400" />
-                  سابقه: {toPersianDigits(employee.daysAtCompany)} روز
+                  سابقه: {toPersianDigits(tenureDays)} روز
                 </span>
               </div>
 
@@ -351,6 +404,28 @@ export function EmployeeProfileModal({
             <h5 className="mb-1 text-xs font-bold text-slate-900">شرح شغل رسمی</h5>
             <p className="text-xs leading-6 text-slate-700">{employee.officialJobDescription}</p>
           </div>
+
+          {/* Dynamic Imported Custom Fields */}
+          {customFieldEntries.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
+              <h5 className="mb-2 text-xs font-bold text-slate-900">
+                سایر اطلاعات پرونده (ورود اکسل)
+              </h5>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {customFieldEntries.map(([key, value]) => (
+                  <div
+                    key={key}
+                    className="rounded-xl border border-slate-100 bg-slate-50/80 px-3 py-2"
+                  >
+                    <div className="text-[10px] font-semibold text-slate-400">{key}</div>
+                    <div className="mt-0.5 text-xs font-bold text-slate-800">
+                      {toPersianDigits(value)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="space-y-4 lg:col-span-5">

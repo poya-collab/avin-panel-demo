@@ -21,6 +21,14 @@ import {
 } from '../utils/schemas';
 import { dataStore } from './dataStore';
 
+/** Computes dynamic tenure in days from an ISO join date (`YYYY-MM-DD`) until today. */
+export function computeTenureDays(joinDateIso: string): number {
+  if (!joinDateIso) return 1;
+  const ms = Date.parse(joinDateIso);
+  if (Number.isNaN(ms)) return 1;
+  return Math.max(1, Math.floor((Date.now() - ms) / 86_400_000));
+}
+
 function computeInitials(fullName: string): string {
   const parts = fullName
     .replace(/^دکتر\s+/, '')
@@ -212,7 +220,7 @@ export const orgService = {
       joinDate: parsed.joinDate,
       birthMonthDay: parsed.birthMonthDay,
       age: parsed.age,
-      daysAtCompany: 1,
+      daysAtCompany: computeTenureDays(parsed.joinDate),
       educationLevel: parsed.educationLevel ?? 'کارشناسی',
       skills: parsed.skills ?? [],
       languages: parsed.languages ?? ['فارسی'],
@@ -283,6 +291,7 @@ export const orgService = {
               officialJobDescription: parsed.officialJobDescription,
               joinDate: parsed.joinDate,
               age: parsed.age,
+              daysAtCompany: computeTenureDays(parsed.joinDate),
               managerId: parsed.managerId !== undefined ? parsed.managerId : emp.managerId,
               skills: parsed.skills ?? emp.skills,
               languages: parsed.languages ?? emp.languages,

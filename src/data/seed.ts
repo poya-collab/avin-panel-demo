@@ -153,8 +153,19 @@ export function createSeedDatabase(): PortalDatabase {
         description:
           'راهبری کلان، هماهنگی بین‌شرکتی و نظارت بر تحقق اهداف استراتژیک گروه دارویی اوین.',
         parentDepartmentId: null,
-        headEmployeeId: 'emp-01',
+        headEmployeeId: null,
         colorTone: 'navy',
+      },
+      {
+        id: 'dept-ad-it',
+        companyId: 'avin-darou',
+        name: 'دپارتمان IT / فناوری اطلاعات',
+        code: 'AD-IT',
+        description:
+          'مدیریت زیرساخت، امنیت اطلاعات، سامانه پرتال یکپارچه و پشتیبانی فنی گروه دارویی اوین.',
+        parentDepartmentId: 'dept-ad-exec',
+        headEmployeeId: 'emp-01',
+        colorTone: 'blue',
       },
       {
         id: 'dept-ad-qa',
@@ -227,7 +238,7 @@ export function createSeedDatabase(): PortalDatabase {
         code: 'DDP-EXEC',
         description: 'هدایت عملیات واردات، توزیع و توسعه سبد داروهای بیمارستانی.',
         parentDepartmentId: null,
-        headEmployeeId: 'emp-01',
+        headEmployeeId: null,
         colorTone: 'navy',
       },
       {
@@ -366,39 +377,28 @@ export function createSeedDatabase(): PortalDatabase {
     employees: [
       {
         id: 'emp-01',
-        fullName: 'دکتر آرش رادمهر',
-        avatarInitials: 'آر',
+        fullName: 'پویا خدیش',
+        avatarInitials: 'پخ',
         avatarColor: 'bg-slate-800 text-white',
         email: 'a.radmehr@avin-pharma.example',
         phoneExt: '۱۰۱',
         systemRole: 'admin',
-        primaryTitle: 'مدیرعامل گروه دارویی اوین',
-        bio: 'داروساز و متخصص مدیریت استراتژیک با بیش از ۱۶ سال تجربه در راهبری خطوط تولید داروهای تخصصی و توسعه زنجیره تأمین در منطقه.',
+        primaryTitle: 'مدیر سایت',
+        bio: 'مدیر سایت و راهبر فنی پرتال یکپارچه گروه دارویی اوین در واحد فناوری اطلاعات (IT).',
         officialJobDescription:
-          'راهبری کلان گروه دارویی اوین و ۳ شرکت تابعه، تصویب بودجه‌های سالانه و توسعه سبد داروهای تولیدی و وارداتی، نظارت بر انطباق با استانداردهای GMP/GDP و توسعه سرمایه انسانی.',
+          'مدیریت فنی و راهبری پرتال سازمانی گروه دارویی اوین، پیکربندی دسترسی‌ها (RBAC)، پشتیبانی سامانه‌ها و هماهنگی زیرساخت فناوری اطلاعات.',
         joinDate: '2018-04-10',
         birthMonthDay: '04-18',
-        age: 44,
+        age: 34,
         daysAtCompany: 2812,
-        achievements: [
-          'توسعه سبد محصولات تخصصی به بیش از ۱۴۰ پروانه فعال در گروه',
-          'دریافت گواهینامه برتری کیفیت ملی در سال ۱۴۰۴',
-          'ایجاد ساختار یکپارچه هم‌افزایی میان ۳ شرکت تابعه',
-        ],
+        achievements: ['راه‌اندازی و راهبری پرتال یکپارچه سازمانی گروه دارویی اوین'],
         memberships: [
           {
             companyId: 'avin-darou',
-            departmentId: 'dept-ad-exec',
-            roleTitle: 'مدیرعامل و عضو هیئت مدیره',
+            departmentId: 'dept-ad-it',
+            roleTitle: 'مدیر سایت',
             isPrimary: true,
-            activityNote: 'راهبری کلان و سیاست‌گذاری گروه',
-          },
-          {
-            companyId: 'darou-darman-pars',
-            departmentId: 'dept-ddp-exec',
-            roleTitle: 'نایب رئیس هیئت مدیره',
-            isPrimary: false,
-            activityNote: 'پایش استراتژیک سبد داروهای بیمارستانی',
+            activityNote: 'مدیریت پرتال و زیرساخت فناوری اطلاعات',
           },
         ],
         certificates: [

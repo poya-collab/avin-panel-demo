@@ -27,8 +27,7 @@ const EMPLOYEE_EXTRAS: Record<string, Partial<Employee>> = {
     managerId: null,
     leaveBalanceDays: 22,
     roleHistory: [
-      { roleTitle: 'مدیرعامل گروه', companyName: 'گروه دارویی اوین', period: '۱۳۹۷ تاکنون' },
-      { roleTitle: 'معاون عملیات تولید', companyName: 'اوین دارو', period: '۱۳۹۳–۱۳۹۷' },
+      { roleTitle: 'مدیر سایت', companyName: 'اوین دارو - واحد IT', period: '۱۴۰۴ تاکنون' },
     ],
   },
   'emp-02': {

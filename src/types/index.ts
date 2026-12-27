@@ -59,6 +59,7 @@ export interface Department {
   parentDepartmentId: string | null;
   headEmployeeId: string | null;
   colorTone: 'navy' | 'blue' | 'sage' | 'amber' | 'slate';
+  customFields?: Record<string, string>;
 }
 
 export interface CompanyMembership {
@@ -173,6 +174,7 @@ export interface Employee {
   sickLeaveBalanceDays: number;
   notificationPrefs: NotificationPrefs;
   posts: EmployeePost[];
+  customFields?: Record<string, string>;
 }
 
 export type EventCategory = 'گردهمایی' | 'نمایشگاه' | 'کنگره علمی' | 'خبر سازمانی' | 'آموزشی';
@@ -339,6 +341,7 @@ export interface Candidate {
   evaluations: CandidateEvaluation[];
   scheduledInterviewDate?: string;
   scheduledInterviewers?: string[];
+  customFields?: Record<string, string>;
 }
 
 export interface ChatAttachment {
@@ -457,6 +460,7 @@ export interface DrugRecord {
   dosageForm: string;
   status: DrugStatus;
   expiryJalali: string;
+  customFields?: Record<string, string>;
 }
 
 export type AttendanceRequestType = 'مرخصی روزانه' | 'مرخصی ساعتی' | 'مأموریت' | 'اصلاح تردد';

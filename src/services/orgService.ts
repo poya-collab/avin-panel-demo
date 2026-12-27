@@ -34,6 +34,7 @@ function computeInitials(fullName: string): string {
 
 function assertUniqueEmail(email: string, excludeEmployeeId?: string): void {
   const normalized = email.trim().toLowerCase();
+  if (!normalized) return;
   const conflict = dataStore
     .getState()
     .employees.find(
@@ -202,19 +203,22 @@ export const orgService = {
       email: parsed.email,
       phoneExt: parsed.phoneExt,
       directPhone: parsed.directPhone,
+      mobilePhone: parsed.mobilePhone,
       linkedinUrl: parsed.linkedinUrl,
       systemRole: parsed.systemRole,
       primaryTitle: parsed.primaryTitle,
       bio: parsed.bio,
       officialJobDescription: parsed.officialJobDescription,
       joinDate: parsed.joinDate,
+      birthMonthDay: parsed.birthMonthDay,
       age: parsed.age,
       daysAtCompany: 1,
-      educationLevel: 'کارشناسی',
+      educationLevel: parsed.educationLevel ?? 'کارشناسی',
       skills: parsed.skills ?? [],
       languages: parsed.languages ?? ['فارسی'],
       officeLocation: parsed.officeLocation ?? 'دفتر مرکزی',
       managerId: parsed.managerId ?? null,
+      customFields: parsed.customFields,
       roleHistory: [
         { roleTitle: parsed.primaryTitle, companyName: 'گروه دارویی اوین', period: '۱۴۰۵ تاکنون' },
       ],

@@ -85,15 +85,16 @@ export const departmentSchema = z.object({
   parentDepartmentId: z.string().nullable(),
   headEmployeeId: z.string().nullable(),
   colorTone: z.enum(['navy', 'blue', 'sage', 'amber', 'slate']),
+  customFields: z.record(z.string(), z.string()).optional(),
 });
 
 export const employeeSchema = z.object({
-  fullName: z.string().trim().min(3, 'نام و نام خانوادگی الزامی است').max(80),
+  fullName: z.string().trim().min(2, 'نام و نام خانوادگی الزامی است').max(80),
   handle: handleSchema,
-  email: z.string().trim().email('ایمیل سازمانی معتبر وارد کنید'),
+  email: z.union([z.literal(''), z.string().trim().email('ایمیل سازمانی معتبر وارد کنید')]),
   phoneExt: z
     .preprocess(normalizedNumericString, z.string())
-    .pipe(z.string().min(2, 'داخلی تلفن الزامی است').max(16)),
+    .pipe(z.string().max(16, 'داخلی تلفن حداکثر ۱۶ کاراکتر است')),
   directPhone: z.preprocess(
     (v) => (typeof v === 'string' ? toEnglishDigits(v).trim() : v),
     z.string().trim().max(24).optional(),
@@ -106,12 +107,15 @@ export const employeeSchema = z.object({
   bio: z.string().trim().max(500),
   officialJobDescription: z.string().trim().min(5, 'شرح شغل رسمی الزامی است').max(1000),
   joinDate: z.string().trim().min(8),
+  birthMonthDay: z.string().trim().max(20).optional(),
+  educationLevel: z.enum(['دیپلم', 'کارشناسی', 'کارشناسی ارشد', 'دکتری/تخصصی']).optional(),
   age: normalizedInt(18, 80, 'سن باید بین ۱۸ تا ۸۰ باشد', 'سن باید بین ۱۸ تا ۸۰ باشد'),
   avatarColor: z.string().trim().min(3).max(40),
   avatarStyle: z.number().int().min(0).max(5).optional(),
   managerId: z.string().nullable().optional(),
   skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   languages: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
+  customFields: z.record(z.string(), z.string()).optional(),
   memberships: z
     .array(
       z.object({
@@ -284,6 +288,7 @@ export const candidateImportSchema = z.object({
   experienceYears: normalizedInt(0, 50, 'سابقه منفی مجاز نیست', 'حداکثر ۵۰ سال'),
   education: z.string().trim().min(2, 'مدرک تحصیلی الزامی است').max(80),
   status: z.enum(['accepted', 'rejected', 'interviewing']).default('interviewing'),
+  customFields: z.record(z.string(), z.string()).optional(),
 });
 
 export const chatMessageSchema = z.object({
@@ -368,6 +373,7 @@ export const drugRecordSchema = z.object({
         .string()
         .regex(/^14\d{2}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/, 'فرمت تاریخ انقضا: 1408/06/15'),
     ),
+  customFields: z.record(z.string(), z.string()).optional(),
 });
 
 export const aiConfigSchema = z.object({

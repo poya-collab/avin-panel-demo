@@ -4,30 +4,40 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Database,
   Download,
   FileSpreadsheet,
   Pill,
   ShieldAlert,
+  Sparkles,
   UploadCloud,
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { PortalDatabase, UserRole } from '../types';
+import type { EducationLevel, PortalDatabase, UserRole } from '../types';
 import { academyService } from '../services/academyService';
 import { orgService } from '../services/orgService';
 import { portfolioService } from '../services/portfolioService';
+import { generateUniqueHandle } from '../utils/handleGenerator';
+import { jalaliKeyToIsoDate } from '../utils/jalali';
 import {
   canAccessDataImport,
   canAccessResumeBank,
   type PermissionOverrides,
 } from '../utils/permissions';
-import { formatNumberFa, toPersianDigits } from '../utils/persian';
+import {
+  formatNumberFa,
+  normalizePhoneDigits,
+  toEnglishDigits,
+  toPersianDigits,
+} from '../utils/persian';
 import {
   candidateImportSchema,
   departmentSchema,
   drugRecordSchema,
   employeeSchema,
 } from '../utils/schemas';
+import { readStorage, writeStorage } from '../utils/storage';
 import { Badge } from '../components/ui/Badge';
 
 interface ImportCenterPageProps {
@@ -38,7 +48,7 @@ interface ImportCenterPageProps {
   onNotify: (msg: string) => void;
 }
 
-type ImportTarget = 'employees' | 'drugs' | 'departments' | 'candidates';
+type ImportTarget = 'employees' | 'drugs' | 'candidates' | 'departments' | 'dynamic';
 
 interface FieldSpec {
   key: string;
@@ -46,6 +56,62 @@ interface FieldSpec {
   required: boolean;
   aliases: string[];
 }
+
+interface DynamicImportDataset {
+  fileName: string;
+  importedAt: string;
+  headers: string[];
+  rows: Array<Record<string, string>>;
+}
+
+const DYNAMIC_STORAGE_KEY = 'avin_pharma_dynamic_imports_v1';
+
+const HEADER_KEYWORDS = [
+  'نام و نام خانوادگی',
+  'نام خانوادگی',
+  'شماره پرسنلی',
+  'کد پرسنلی',
+  'جایگاه سازمانی',
+  'واحد سازمانی',
+  'نام کاربری',
+  'مدرک تحصیلی',
+  'تاریخ استخدام',
+  'تاریخ تولد',
+  'تاریخ شروع',
+  'تلفن همراه',
+  'کد پروانه',
+  'دسته درمانی',
+  'موقعیت شغلی',
+  'ردیف',
+  'نام',
+  'پرسنلی',
+  'واحد',
+  'دپارتمان',
+  'شرکت',
+  'سمت',
+  'جایگاه',
+  'تلفن',
+  'موبایل',
+  'همراه',
+  'تاریخ',
+  'تولد',
+  'استخدام',
+  'مدرک',
+  'تحصیلات',
+  'ایمیل',
+  'داخلی',
+  'کد',
+  'پروانه',
+  'name',
+  'fullname',
+  'email',
+  'phone',
+  'mobile',
+  'department',
+  'company',
+  'title',
+  'code',
+];
 
 const TARGET_MODULES: Array<{
   id: ImportTarget;
@@ -57,58 +123,116 @@ const TARGET_MODULES: Array<{
 }> = [
   {
     id: 'employees',
-    title: 'پرسنل و ایمیل‌ها',
-    subtitle: 'افزودن گروهی همکاران به شرکت و دپارتمان مشخص',
+    title: 'منابع انسانی و پرسنل',
+    subtitle: 'ورود هوشمند فهرست پرسنل (فقط نام و نام خانوادگی الزامی است)',
     icon: Users,
     fields: [
       {
         key: 'fullName',
         label: 'نام و نام خانوادگی',
         required: true,
-        aliases: ['نام', 'name', 'fullname', 'full_name'],
+        aliases: [
+          'نام و نام خانوادگی کارمند',
+          'نام و نام خانوادگی',
+          'نام کارمند',
+          'fullname',
+          'full_name',
+          'name',
+          'نام',
+        ],
       },
-      {
-        key: 'handle',
-        label: 'نام کاربری (handle)',
-        required: true,
-        aliases: ['handle', 'username', 'نام کاربری', 'یوزرنیم'],
-      },
-      { key: 'email', label: 'ایمیل سازمانی', required: true, aliases: ['email', 'ایمیل', 'mail'] },
       {
         key: 'primaryTitle',
-        label: 'عنوان شغلی',
-        required: true,
-        aliases: ['title', 'role', 'سمت', 'عنوان شغلی'],
-      },
-      {
-        key: 'phoneExt',
-        label: 'داخلی',
-        required: true,
-        aliases: ['ext', 'phone', 'داخلی', 'تلفن'],
-      },
-      { key: 'age', label: 'سن', required: true, aliases: ['age', 'سن'] },
-      {
-        key: 'companyId',
-        label: 'شناسه شرکت',
+        label: 'جایگاه سازمانی / سمت',
         required: false,
-        aliases: ['company', 'companyid', 'شرکت'],
+        aliases: [
+          'جایگاه سازمانی',
+          'عنوان شغلی',
+          'پوزیشن',
+          'جایگاه',
+          'سمت',
+          'title',
+          'role',
+          'position',
+        ],
       },
       {
         key: 'departmentId',
-        label: 'شناسه دپارتمان',
+        label: 'واحد سازمانی / دپارتمان',
         required: false,
-        aliases: ['department', 'departmentid', 'دپارتمان', 'واحد'],
+        aliases: ['واحد سازمانی', 'نام واحد', 'دپارتمان', 'واحد', 'departmentid', 'department'],
+      },
+      {
+        key: 'companyId',
+        label: 'شرکت تابعه',
+        required: false,
+        aliases: ['شرکت تابعه', 'نام شرکت', 'شناسه شرکت', 'شرکت', 'companyid', 'company'],
+      },
+      {
+        key: 'mobilePhone',
+        label: 'تلفن همراه',
+        required: false,
+        aliases: ['تلفن همراه', 'شماره همراه', 'شماره موبایل', 'موبایل', 'همراه', 'mobile', 'cell'],
+      },
+      {
+        key: 'phoneExt',
+        label: 'داخلی / تلفن ثابت',
+        required: false,
+        aliases: ['شماره داخلی', 'تلفن ثابت', 'داخلی', 'تلفن', 'ext', 'phone'],
+      },
+      {
+        key: 'email',
+        label: 'ایمیل سازمانی',
+        required: false,
+        aliases: ['ایمیل سازمانی', 'پست الکترونیک', 'ایمیل', 'email', 'mail'],
+      },
+      {
+        key: 'handle',
+        label: 'نام کاربری (خودکار اگر خالی باشد)',
+        required: false,
+        aliases: ['نام کاربری', 'یوزرنیم', 'handle', 'username'],
+      },
+      {
+        key: 'personnelCode',
+        label: 'شماره پرسنلی',
+        required: false,
+        aliases: ['شماره پرسنلی', 'کد پرسنلی', 'پرسنلی', 'personnelcode', 'employee_code'],
+      },
+      {
+        key: 'birthDate',
+        label: 'تاریخ تولد',
+        required: false,
+        aliases: ['تاریخ تولد', 'تولد', 'birthdate', 'dob'],
+      },
+      {
+        key: 'joinDate',
+        label: 'تاریخ استخدام / شروع',
+        required: false,
+        aliases: ['تاریخ استخدام', 'تاریخ شروع همکاری', 'تاریخ شروع', 'شروع همکاری', 'joindate'],
+      },
+      {
+        key: 'educationLevel',
+        label: 'مدرک تحصیلی',
+        required: false,
+        aliases: ['مدرک تحصیلی', 'مقطع تحصیلی', 'تحصیلات', 'مدرک', 'education'],
+      },
+      {
+        key: 'age',
+        label: 'سن (اختیاری)',
+        required: false,
+        aliases: ['سن', 'age'],
       },
     ],
     sampleRow: {
-      fullName: 'رضا تهرانی',
-      handle: 'r.tehrani',
-      email: 'r.tehrani@avin-pharma.example',
-      primaryTitle: 'کارشناس فروش بیمارستانی',
-      phoneExt: '195',
-      age: 32,
-      companyId: 'avin-darou',
-      departmentId: 'dept-ad-sales',
+      'شماره پرسنلی': '1084',
+      'نام و نام خانوادگی کارمند': 'رضا تهرانی',
+      شرکت: 'اوین دارو',
+      'واحد سازمانی': 'فروش و بازرگانی',
+      'جایگاه سازمانی': 'کارشناس فروش بیمارستانی',
+      'تلفن همراه': '09120001234',
+      'تاریخ تولد': '1373/04/15',
+      'تاریخ استخدام': '1402/06/01',
+      'مدرک تحصیلی': 'کارشناسی',
     },
   },
   {
@@ -121,45 +245,45 @@ const TARGET_MODULES: Array<{
         key: 'nameFa',
         label: 'نام فارسی دارو',
         required: true,
-        aliases: ['name', 'namefa', 'نام دارو'],
+        aliases: ['نام فارسی دارو', 'نام دارو', 'namefa', 'name'],
       },
-      { key: 'genericName', label: 'نام ژنریک', required: true, aliases: ['generic', 'نام ژنریک'] },
+      { key: 'genericName', label: 'نام ژنریک', required: true, aliases: ['نام ژنریک', 'generic'] },
       {
         key: 'therapeuticCategory',
         label: 'دسته درمانی',
         required: true,
-        aliases: ['category', 'دسته درمانی'],
+        aliases: ['دسته درمانی', 'category'],
       },
-      { key: 'drugType', label: 'نوع (تولیدی/وارداتی)', required: true, aliases: ['type', 'نوع'] },
+      { key: 'drugType', label: 'نوع (تولیدی/وارداتی)', required: true, aliases: ['نوع', 'type'] },
       {
         key: 'companyId',
-        label: 'شناسه شرکت مالک',
+        label: 'شرکت مالک',
         required: true,
-        aliases: ['company', 'companyid', 'شرکت'],
+        aliases: ['شرکت مالک', 'شرکت', 'companyid', 'company'],
       },
       {
         key: 'licenseCode',
         label: 'کد پروانه',
         required: true,
-        aliases: ['license', 'code', 'کد پروانه'],
+        aliases: ['کد پروانه', 'شماره پروانه', 'license', 'code'],
       },
       {
         key: 'dosageForm',
         label: 'شکل دارویی',
         required: true,
-        aliases: ['form', 'dosage', 'شکل دارویی'],
+        aliases: ['شکل دارویی', 'dosage', 'form'],
       },
       {
         key: 'status',
         label: 'وضعیت (فعال/در حال تمدید)',
         required: true,
-        aliases: ['status', 'وضعیت'],
+        aliases: ['وضعیت', 'status'],
       },
       {
         key: 'expiryJalali',
         label: 'تاریخ انقضا (1408/06/15)',
         required: true,
-        aliases: ['expiry', 'انقضا'],
+        aliases: ['تاریخ انقضا', 'انقضا', 'expiry'],
       },
     ],
     sampleRow: {
@@ -167,11 +291,72 @@ const TARGET_MODULES: Array<{
       genericName: 'AvinVital 50mg',
       therapeuticCategory: 'عمومی و تخصصی',
       drugType: 'تولیدی',
-      companyId: 'avin-darou',
+      companyId: 'اوین دارو',
       licenseCode: 'AVN-IRC-9910',
       dosageForm: 'قرص روکش‌دار',
       status: 'فعال',
       expiryJalali: '1408/06/15',
+    },
+  },
+  {
+    id: 'candidates',
+    title: 'رزومه‌بانک',
+    subtitle: 'افزودن گروهی متقاضیان و حفظ ستون‌های اضافی در پرونده',
+    icon: UserCheck,
+    fields: [
+      {
+        key: 'fullName',
+        label: 'نام متقاضی',
+        required: true,
+        aliases: ['نام و نام خانوادگی', 'نام متقاضی', 'fullname', 'name', 'نام'],
+      },
+      {
+        key: 'targetRole',
+        label: 'موقعیت شغلی',
+        required: true,
+        aliases: ['موقعیت شغلی', 'جایگاه سازمانی', 'سمت', 'role', 'position'],
+      },
+      {
+        key: 'departmentName',
+        label: 'واحد مربوطه',
+        required: true,
+        aliases: ['واحد سازمانی', 'دپارتمان', 'واحد', 'department'],
+      },
+      {
+        key: 'companyId',
+        label: 'شرکت',
+        required: true,
+        aliases: ['شرکت', 'companyid', 'company'],
+      },
+      { key: 'email', label: 'ایمیل', required: true, aliases: ['ایمیل', 'email'] },
+      {
+        key: 'phone',
+        label: 'شماره تماس',
+        required: true,
+        aliases: ['تلفن همراه', 'موبایل', 'تلفن', 'phone'],
+      },
+      {
+        key: 'experienceYears',
+        label: 'سابقه (سال)',
+        required: true,
+        aliases: ['سابقه کار', 'سابقه', 'experience', 'exp'],
+      },
+      {
+        key: 'education',
+        label: 'مدرک تحصیلی',
+        required: true,
+        aliases: ['مدرک تحصیلی', 'تحصیلات', 'education'],
+      },
+    ],
+    sampleRow: {
+      fullName: 'شیدا موسوی',
+      targetRole: 'کارشناس رگولاتوری',
+      departmentName: 'رگولاتوری',
+      companyId: 'دنیادارو سپهر',
+      email: 'sh.mousavi@applicant.example',
+      phone: '09120004412',
+      experienceYears: 3,
+      education: 'دکترای داروسازی',
     },
   },
   {
@@ -182,83 +367,223 @@ const TARGET_MODULES: Array<{
     fields: [
       {
         key: 'companyId',
-        label: 'شناسه شرکت',
+        label: 'شرکت',
         required: true,
-        aliases: ['company', 'companyid', 'شرکت'],
+        aliases: ['شرکت', 'companyid', 'company'],
       },
       {
         key: 'name',
         label: 'نام دپارتمان',
         required: true,
-        aliases: ['name', 'دپارتمان', 'نام واحد'],
+        aliases: ['نام واحد', 'نام دپارتمان', 'واحد سازمانی', 'دپارتمان', 'name'],
       },
-      { key: 'code', label: 'کد واحد', required: true, aliases: ['code', 'کد'] },
+      { key: 'code', label: 'کد واحد', required: true, aliases: ['کد واحد', 'کد', 'code'] },
       {
         key: 'description',
         label: 'شرح مأموریت',
         required: true,
-        aliases: ['description', 'desc', 'توضیح'],
+        aliases: ['شرح مأموریت', 'توضیحات', 'توضیح', 'description', 'desc'],
       },
     ],
     sampleRow: {
-      companyId: 'avin-darou',
+      companyId: 'اوین دارو',
       name: 'واحد تحقیق و توسعه (R&D)',
       code: 'AD-RND',
       description: 'پژوهش و فرمولاسیون داروهای نوین تخصصی',
     },
   },
   {
-    id: 'candidates',
-    title: 'رزومه‌ها',
-    subtitle: 'افزودن گروهی متقاضیان به بانک رزومه',
-    icon: UserCheck,
-    fields: [
-      {
-        key: 'fullName',
-        label: 'نام متقاضی',
-        required: true,
-        aliases: ['name', 'fullname', 'نام'],
-      },
-      {
-        key: 'targetRole',
-        label: 'موقعیت شغلی',
-        required: true,
-        aliases: ['role', 'position', 'موقعیت'],
-      },
-      {
-        key: 'departmentName',
-        label: 'واحد مربوطه',
-        required: true,
-        aliases: ['department', 'واحد'],
-      },
-      {
-        key: 'companyId',
-        label: 'شناسه شرکت',
-        required: true,
-        aliases: ['company', 'companyid', 'شرکت'],
-      },
-      { key: 'email', label: 'ایمیل', required: true, aliases: ['email', 'ایمیل'] },
-      { key: 'phone', label: 'شماره تماس', required: true, aliases: ['phone', 'موبایل', 'تلفن'] },
-      {
-        key: 'experienceYears',
-        label: 'سابقه (سال)',
-        required: true,
-        aliases: ['exp', 'experience', 'سابقه'],
-      },
-      { key: 'education', label: 'مدرک تحصیلی', required: true, aliases: ['education', 'تحصیلات'] },
-    ],
+    id: 'dynamic',
+    title: 'فروش / سایر بخش‌ها (ورود پویا)',
+    subtitle: 'پذیرش هر فایل Excel/CSV بدون محدودیت ستون با ذخیره پویا و خروجی اکسل',
+    icon: Database,
+    fields: [],
     sampleRow: {
-      fullName: 'شیدا موسوی',
-      targetRole: 'کارشناس رگولاتوری',
-      departmentName: 'رگولاتوری',
-      companyId: 'donya-darou-sepehr',
-      email: 'sh.mousavi@applicant.example',
-      phone: '09120004412',
-      experienceYears: 3,
-      education: 'دکترای داروسازی',
+      نام_مشتری: 'پخش نمونه',
+      منطقه: 'تهران',
+      فروش_ماهانه: 1200,
+      توضیحات: 'نمونه ورود پویا',
     },
   },
 ];
+
+function normalizeText(value: string): string {
+  return toEnglishDigits(value)
+    .replace(/\u200c/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Scans the first 10 rows of a 2D sheet array and detects the real header row,
+ * skipping single-cell title/banner rows (e.g., row 0 in real HR Excel exports).
+ */
+function detectHeaderRowIndex(aoa: unknown[][]): number {
+  const limit = Math.min(10, aoa.length);
+  let bestIdx = 0;
+  let bestScore = -1;
+
+  for (let i = 0; i < limit; i++) {
+    const row = Array.isArray(aoa[i]) ? aoa[i] : [];
+    const nonEmptyCells = row
+      .map((cell) => normalizeText(String(cell ?? '')))
+      .filter((txt) => txt.length > 0);
+
+    if (nonEmptyCells.length === 0) continue;
+    // Strongly penalize single-cell title/banner rows
+    let score = nonEmptyCells.length === 1 ? -10 : nonEmptyCells.length * 2;
+    const textCells = nonEmptyCells.filter((txt) => !/^\d+([./-]\d+)*$/.test(txt));
+    score += textCells.length * 2;
+
+    for (const cell of nonEmptyCells) {
+      if (HEADER_KEYWORDS.some((kw) => cell.includes(normalizeText(kw)))) {
+        score += 6;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/**
+ * Builds clean unique column headers + row objects from a 2D sheet array starting at `headerRowIdx`.
+ */
+function extractTableFromAoa(
+  aoa: unknown[][],
+  headerRowIdx: number,
+): { headers: string[]; rows: Array<Record<string, string>> } {
+  const rawHeaderRow = Array.isArray(aoa[headerRowIdx]) ? aoa[headerRowIdx] : [];
+  const dataRows = aoa.slice(headerRowIdx + 1);
+
+  const used = new Map<string, number>();
+  const colSpecs: Array<{ colIdx: number; header: string }> = [];
+
+  rawHeaderRow.forEach((cell, colIdx) => {
+    const trimmed = String(cell ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const hasDataInCol = dataRows.some((r) => String(r?.[colIdx] ?? '').trim() !== '');
+    if (!trimmed && !hasDataInCol) return;
+
+    const base = trimmed || `ستون ${colIdx + 1}`;
+    const count = (used.get(base) ?? 0) + 1;
+    used.set(base, count);
+    const header = count === 1 ? base : `${base} (${count})`;
+    colSpecs.push({ colIdx, header });
+  });
+
+  const headers = colSpecs.map((c) => c.header);
+  const rows: Array<Record<string, string>> = [];
+
+  for (const r of dataRows) {
+    if (!Array.isArray(r)) continue;
+    const obj: Record<string, string> = {};
+    let hasAnyValue = false;
+    for (const { colIdx, header } of colSpecs) {
+      const val = String(r[colIdx] ?? '').trim();
+      obj[header] = val;
+      if (val !== '') hasAnyValue = true;
+    }
+    if (hasAnyValue) {
+      rows.push(obj);
+    }
+  }
+
+  return { headers, rows };
+}
+
+/**
+ * Smart auto-mapping: exact match first, then longest matching alias so specific
+ * Persian HR headers (e.g., "نام و نام خانوادگی کارمند") bind accurately without collisions.
+ */
+function buildAutoMapping(headers: string[], fields: FieldSpec[]): Record<string, string> {
+  const autoMap: Record<string, string> = {};
+  const claimedHeaders = new Set<string>();
+
+  for (const field of fields) {
+    const candidates = [field.key, field.label, ...field.aliases].map(normalizeText);
+    // Exact match pass
+    const exact = headers.find(
+      (h) => !claimedHeaders.has(h) && candidates.includes(normalizeText(h)),
+    );
+    if (exact) {
+      autoMap[field.key] = exact;
+      claimedHeaders.add(exact);
+      continue;
+    }
+    // Longest partial alias pass
+    let bestHeader = '';
+    let bestAliasLen = 0;
+    for (const h of headers) {
+      if (claimedHeaders.has(h)) continue;
+      const normH = normalizeText(h);
+      for (const alias of candidates) {
+        if (alias.length >= 3 && normH.includes(alias) && alias.length > bestAliasLen) {
+          bestAliasLen = alias.length;
+          bestHeader = h;
+        }
+      }
+    }
+    if (bestHeader) {
+      autoMap[field.key] = bestHeader;
+      claimedHeaders.add(bestHeader);
+    }
+  }
+
+  return autoMap;
+}
+
+function normalizeEducationLevel(raw: string): EducationLevel | undefined {
+  const norm = normalizeText(raw);
+  if (!norm) return undefined;
+  if (norm.includes('دکتر') || norm.includes('phd') || norm.includes('تخصصی')) {
+    return 'دکتری/تخصصی';
+  }
+  if (norm.includes('ارشد') || norm.includes('فوق لیسانس') || norm.includes('master')) {
+    return 'کارشناسی ارشد';
+  }
+  if (norm.includes('کارشناسی') || norm.includes('لیسانس') || norm.includes('bachelor')) {
+    return 'کارشناسی';
+  }
+  if (norm.includes('دیپلم') || norm.includes('فوق دیپلم') || norm.includes('کاردانی')) {
+    return 'دیپلم';
+  }
+  return undefined;
+}
+
+function parseJalaliDateParts(raw: string): { year: number; month: number; day: number } | null {
+  const ascii = toEnglishDigits(raw).trim();
+  const match = /(1[34]\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})/.exec(ascii);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+function normalizeMobileSafe(raw: string): string {
+  const digits = normalizePhoneDigits(raw);
+  if (/^9\d{9}$/.test(digits)) return `0${digits}`;
+  if (/^09\d{9}$/.test(digits)) return digits;
+  return '';
+}
+
+function buildRowPreviewLabel(index: number, aoa: unknown[][]): string {
+  const row = Array.isArray(aoa[index]) ? aoa[index] : [];
+  const sample = row
+    .map((c) => String(c ?? '').trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .join(' | ');
+  const clipped = sample.length > 56 ? `${sample.slice(0, 56)}...` : sample;
+  return `ردیف ${toPersianDigits(index + 1)}${clipped ? ` — ${clipped}` : ' (خالی)'}`;
+}
 
 export function ImportCenterPage({
   db,
@@ -272,18 +597,48 @@ export function ImportCenterPage({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [target, setTarget] = useState<ImportTarget>('employees');
   const [fileName, setFileName] = useState('');
+  const [sheetAoa, setSheetAoa] = useState<unknown[][]>([]);
+  const [headerRowIndex, setHeaderRowIndex] = useState(0);
+  const [detectedRowIndex, setDetectedRowIndex] = useState(0);
   const [headers, setHeaders] = useState<string[]>([]);
-  const [rawRows, setRawRows] = useState<Array<Record<string, unknown>>>([]);
+  const [rawRows, setRawRows] = useState<Array<Record<string, string>>>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [parseError, setParseError] = useState('');
   const [commitReport, setCommitReport] = useState<{
     inserted: number;
     failures: Array<{ rowNumber: number; summary: string; reason: string }>;
+    extraColumnsCount: number;
   } | null>(null);
+  const [dynamicDatasets, setDynamicDatasets] = useState<DynamicImportDataset[]>(() =>
+    readStorage<DynamicImportDataset[]>(DYNAMIC_STORAGE_KEY, []),
+  );
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const moduleSpec = TARGET_MODULES.find((m) => m.id === target) ?? TARGET_MODULES[0];
+
+  const applyHeaderRow = (aoa: unknown[][], rowIdx: number, spec = moduleSpec) => {
+    const safeIdx = Math.max(0, Math.min(aoa.length - 1, rowIdx));
+    const extracted = extractTableFromAoa(aoa, safeIdx);
+    const autoMap = spec.fields.length > 0 ? buildAutoMapping(extracted.headers, spec.fields) : {};
+    setHeaderRowIndex(safeIdx);
+    setHeaders(extracted.headers);
+    setRawRows(extracted.rows);
+    setMapping(autoMap);
+  };
+
+  const handleSelectTarget = (nextTarget: ImportTarget) => {
+    setTarget(nextTarget);
+    if (sheetAoa.length > 0) {
+      const nextSpec = TARGET_MODULES.find((m) => m.id === nextTarget) ?? TARGET_MODULES[0];
+      const extracted = extractTableFromAoa(sheetAoa, headerRowIndex);
+      setHeaders(extracted.headers);
+      setRawRows(extracted.rows);
+      setMapping(
+        nextSpec.fields.length > 0 ? buildAutoMapping(extracted.headers, nextSpec.fields) : {},
+      );
+    }
+  };
 
   const handleDownloadTemplate = (spec = moduleSpec) => {
     const ws = XLSX.utils.json_to_sheet([spec.sampleRow]);
@@ -301,28 +656,28 @@ export function ImportCenterPage({
       const sheetName = workbook.SheetNames[0];
       if (!sheetName) throw new Error('فایل اکسل فاقد شیت معتبر است.');
       const sheet = workbook.Sheets[sheetName];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
-      if (rows.length === 0) throw new Error('هیچ ردیف داده‌ای در فایل یافت نشد.');
-      const detectedHeaders = Object.keys(rows[0] ?? {});
-
-      // Auto-match columns by key or Persian/English alias
-      const autoMap: Record<string, string> = {};
-      moduleSpec.fields.forEach((field) => {
-        const matched = detectedHeaders.find((h) => {
-          const norm = h.trim().toLowerCase();
-          return (
-            norm === field.key.toLowerCase() ||
-            norm === field.label.toLowerCase() ||
-            field.aliases.some((a) => norm.includes(a.toLowerCase()))
-          );
-        });
-        if (matched) autoMap[field.key] = matched;
+      const aoa = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+        header: 1,
+        defval: '',
+        raw: false,
       });
+      if (aoa.length === 0) throw new Error('هیچ ردیف داده‌ای در فایل یافت نشد.');
+
+      const bestHeaderIdx = detectHeaderRowIndex(aoa);
+      const extracted = extractTableFromAoa(aoa, bestHeaderIdx);
+      if (extracted.headers.length === 0) {
+        throw new Error('سرستون معتبری در فایل یافت نشد.');
+      }
 
       setFileName(file.name);
-      setHeaders(detectedHeaders);
-      setRawRows(rows);
-      setMapping(autoMap);
+      setSheetAoa(aoa);
+      setDetectedRowIndex(bestHeaderIdx);
+      setHeaderRowIndex(bestHeaderIdx);
+      setHeaders(extracted.headers);
+      setRawRows(extracted.rows);
+      setMapping(
+        moduleSpec.fields.length > 0 ? buildAutoMapping(extracted.headers, moduleSpec.fields) : {},
+      );
       setCommitReport(null);
       setStep(3);
     } catch (err) {
@@ -330,81 +685,177 @@ export function ImportCenterPage({
     }
   };
 
+  // Unmapped non-empty columns automatically preserved as dynamic `customFields`
+  const unmappedExtraHeaders = useMemo(() => {
+    if (target === 'dynamic') return headers;
+    const mappedHeaderSet = new Set(Object.values(mapping).filter(Boolean));
+    return headers.filter((h) => !mappedHeaderSet.has(h));
+  }, [headers, mapping, target]);
+
   const validatedRows = useMemo(() => {
     const resolveCompanyId = (raw: unknown, fallbackId: string): string => {
       const val = String(raw ?? '').trim();
       if (!val) return fallbackId;
-      const lower = val.toLowerCase();
+      const norm = normalizeText(val);
       const matched = db.companies.find(
         (c) =>
-          c.id.toLowerCase() === lower ||
-          c.code.toLowerCase() === lower ||
-          c.nameFa.trim() === val ||
-          c.shortName.trim() === val ||
-          c.nameEn.toLowerCase() === lower ||
-          c.nameFa.includes(val),
+          normalizeText(c.id) === norm ||
+          normalizeText(c.code) === norm ||
+          normalizeText(c.nameFa) === norm ||
+          normalizeText(c.shortName) === norm ||
+          normalizeText(c.nameEn) === norm ||
+          normalizeText(c.nameFa).includes(norm) ||
+          norm.includes(normalizeText(c.shortName)),
       );
-      return matched?.id ?? val;
+      return matched?.id ?? fallbackId;
     };
 
     const resolveDepartmentId = (raw: unknown, companyId: string): string => {
       const val = String(raw ?? '').trim();
       const companyDepts = db.departments.filter((d) => d.companyId === companyId);
-      if (!val) return companyDepts[0]?.id ?? '';
-      const lower = val.toLowerCase();
+      if (!val) return companyDepts[0]?.id ?? db.departments[0]?.id ?? '';
+      const norm = normalizeText(val);
       const matchInCompany = companyDepts.find(
         (d) =>
-          d.id.toLowerCase() === lower ||
-          d.code.toLowerCase() === lower ||
-          d.name.trim() === val ||
-          d.name.includes(val),
+          normalizeText(d.id) === norm ||
+          normalizeText(d.code) === norm ||
+          normalizeText(d.name) === norm ||
+          normalizeText(d.name).includes(norm) ||
+          norm.includes(normalizeText(d.name)),
       );
       if (matchInCompany) return matchInCompany.id;
       const anyMatch = db.departments.find(
         (d) =>
-          d.id.toLowerCase() === lower || d.code.toLowerCase() === lower || d.name.trim() === val,
+          normalizeText(d.id) === norm ||
+          normalizeText(d.code) === norm ||
+          normalizeText(d.name) === norm,
       );
-      return anyMatch?.id ?? val;
+      return anyMatch?.id ?? companyDepts[0]?.id ?? '';
     };
 
+    const batchTakenHandles = db.employees.map((e) => e.handle);
+    const currentJalaliYear = 1405;
+
     return rawRows.map((row, index) => {
-      const mapped: Record<string, unknown> = {};
+      const mapped: Record<string, string> = {};
       moduleSpec.fields.forEach((f) => {
         const col = mapping[f.key];
-        mapped[f.key] = col ? row[col] : '';
+        mapped[f.key] = col ? String(row[col] ?? '').trim() : '';
       });
+
+      const customFields: Record<string, string> = {};
+      unmappedExtraHeaders.forEach((h) => {
+        const v = String(row[h] ?? '').trim();
+        if (v !== '') customFields[h] = v;
+      });
+
+      if (target === 'dynamic') {
+        const nonEmptyCount = Object.values(customFields).length;
+        return {
+          index,
+          mapped: customFields,
+          customFields,
+          valid: nonEmptyCount > 0,
+          data: nonEmptyCount > 0 ? customFields : null,
+          error: nonEmptyCount > 0 ? '' : 'ردیف فاقد داده است',
+        };
+      }
 
       const defaultCompanyId = db.companies[0]?.id ?? 'avin-darou';
       const resolvedCompanyId = resolveCompanyId(mapped.companyId, defaultCompanyId);
 
       if (target === 'employees') {
+        const fullName = mapped.fullName ?? '';
         const companyId = resolvedCompanyId;
         const departmentId = resolveDepartmentId(mapped.departmentId, companyId);
+
+        // Preserve extra HR fields safely without rejecting rows
+        if (mapped.personnelCode) customFields['شماره پرسنلی'] = mapped.personnelCode;
+        if (mapped.birthDate) customFields['تاریخ تولد'] = mapped.birthDate;
+        if (mapped.educationLevel) customFields['مدرک تحصیلی'] = mapped.educationLevel;
+        if (mapped.joinDate) customFields['تاریخ استخدام'] = mapped.joinDate;
+        if (
+          mapped.companyId &&
+          companyId === defaultCompanyId &&
+          !normalizeText(db.companies[0]?.nameFa ?? '').includes(normalizeText(mapped.companyId))
+        ) {
+          customFields['شرکت (خام)'] = mapped.companyId;
+        }
+        if (mapped.departmentId) customFields['واحد سازمانی (خام)'] = mapped.departmentId;
+
+        const rawMobile = mapped.mobilePhone ?? '';
+        const validMobile = normalizeMobileSafe(rawMobile);
+        if (rawMobile && !validMobile) {
+          customFields['تلفن همراه (خام)'] = rawMobile;
+        }
+
+        const birthParts = mapped.birthDate ? parseJalaliDateParts(mapped.birthDate) : null;
+        const birthMonthDay = birthParts
+          ? `${String(birthParts.month).padStart(2, '0')}-${String(birthParts.day).padStart(2, '0')}`
+          : undefined;
+        const derivedAge = birthParts
+          ? Math.max(18, Math.min(80, currentJalaliYear - birthParts.year))
+          : undefined;
+
+        const joinParts = mapped.joinDate ? parseJalaliDateParts(mapped.joinDate) : null;
+        const joinIso =
+          (joinParts &&
+            jalaliKeyToIsoDate(
+              `${joinParts.year}-${String(joinParts.month).padStart(2, '0')}-${String(joinParts.day).padStart(2, '0')}`,
+            )) ||
+          new Date().toISOString().slice(0, 10);
+
+        const rawAge = toEnglishDigits(mapped.age ?? '').trim();
+        const ageValue =
+          rawAge && !Number.isNaN(Number(rawAge)) ? Number(rawAge) : (derivedAge ?? 30);
+
+        const rawEmail = mapped.email ?? '';
+        const emailValue = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
+        if (rawEmail && !emailValue) {
+          customFields['ایمیل (خام)'] = rawEmail;
+        }
+
+        const rawHandle = (mapped.handle ?? '').replace(/^@+/, '').trim();
+        const safeHandle = /^[a-zA-Z0-9._-]{3,32}$/.test(rawHandle)
+          ? rawHandle.toLowerCase()
+          : generateUniqueHandle(fullName || `user${index + 1}`, batchTakenHandles);
+        batchTakenHandles.push(safeHandle);
+
+        const primaryTitle = mapped.primaryTitle || 'همکار';
+        const educationLevel = normalizeEducationLevel(mapped.educationLevel ?? '');
+
         const res = employeeSchema.safeParse({
-          fullName: String(mapped.fullName ?? ''),
-          handle: String(mapped.handle ?? ''),
-          email: String(mapped.email ?? ''),
-          phoneExt: String(mapped.phoneExt ?? '100'),
+          fullName,
+          handle: safeHandle,
+          email: emailValue,
+          phoneExt: toEnglishDigits(mapped.phoneExt ?? '')
+            .trim()
+            .slice(0, 16),
+          mobilePhone: validMobile || undefined,
           systemRole: 'employee',
-          primaryTitle: String(mapped.primaryTitle ?? ''),
+          primaryTitle,
           bio: 'عضو ثبت‌شده در ساختار گروه دارویی اوین',
-          officialJobDescription: `انجام وظایف تخصصی در سمت ${String(mapped.primaryTitle ?? '')}`,
-          joinDate: new Date().toISOString().slice(0, 10),
-          age: mapped.age || 30,
+          officialJobDescription: `انجام وظایف تخصصی در سمت ${primaryTitle}`,
+          joinDate: joinIso,
+          birthMonthDay,
+          educationLevel,
+          age: Math.max(18, Math.min(80, Math.round(ageValue))),
           avatarColor: 'bg-slate-800 text-white',
+          customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
           memberships: [
             {
               companyId,
               departmentId,
-              roleTitle: String(mapped.primaryTitle ?? 'کارشناس'),
+              roleTitle: primaryTitle,
               isPrimary: true,
-              activityNote: 'ثبت گروهی',
+              activityNote: 'ورود اطلاعات اکسل',
             },
           ],
         });
         return {
           index,
           mapped,
+          customFields,
           valid: res.success,
           data: res.success ? res.data : null,
           error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
@@ -415,10 +866,12 @@ export function ImportCenterPage({
         const res = drugRecordSchema.safeParse({
           ...mapped,
           companyId: resolvedCompanyId,
+          customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
         });
         return {
           index,
           mapped,
+          customFields,
           valid: res.success,
           data: res.success ? res.data : null,
           error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
@@ -428,16 +881,18 @@ export function ImportCenterPage({
       if (target === 'departments') {
         const res = departmentSchema.safeParse({
           companyId: resolvedCompanyId,
-          name: String(mapped.name ?? ''),
-          code: String(mapped.code ?? ''),
-          description: String(mapped.description ?? ''),
+          name: mapped.name ?? '',
+          code: mapped.code ?? '',
+          description: mapped.description || `واحد ${mapped.name ?? ''}`,
           parentDepartmentId: null,
           headEmployeeId: null,
           colorTone: 'blue',
+          customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
         });
         return {
           index,
           mapped,
+          customFields,
           valid: res.success,
           data: res.success ? res.data : null,
           error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
@@ -448,21 +903,61 @@ export function ImportCenterPage({
         ...mapped,
         companyId: resolvedCompanyId,
         status: 'interviewing',
+        customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
       });
       return {
         index,
         mapped,
+        customFields,
         valid: res.success,
         data: res.success ? res.data : null,
         error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
       };
     });
-  }, [rawRows, moduleSpec.fields, mapping, target, db.companies, db.departments]);
+  }, [
+    rawRows,
+    moduleSpec.fields,
+    mapping,
+    target,
+    db.companies,
+    db.departments,
+    db.employees,
+    unmappedExtraHeaders,
+  ]);
 
   const validCount = validatedRows.filter((r) => r.valid).length;
   const invalidCount = validatedRows.length - validCount;
 
   const handleCommit = () => {
+    if (target === 'dynamic') {
+      const validDynamic = validatedRows
+        .filter((r) => r.valid && r.data)
+        .map((r) => r.data as Record<string, string>);
+      const nextDataset: DynamicImportDataset = {
+        fileName: fileName || 'dynamic-import.xlsx',
+        importedAt: new Date().toLocaleDateString('fa-IR'),
+        headers,
+        rows: validDynamic,
+      };
+      const updated = [nextDataset, ...dynamicDatasets].slice(0, 10);
+      setDynamicDatasets(updated);
+      writeStorage(DYNAMIC_STORAGE_KEY, updated);
+      setCommitReport({
+        inserted: validDynamic.length,
+        failures: [],
+        extraColumnsCount: headers.length,
+      });
+      onNotify(
+        `${formatNumberFa(validDynamic.length)} ردیف با ${formatNumberFa(headers.length)} ستون پویا ذخیره شد.`,
+      );
+      setRawRows([]);
+      setSheetAoa([]);
+      setHeaders([]);
+      setFileName('');
+      setStep(1);
+      return;
+    }
+
     let inserted = 0;
     const failures: Array<{ rowNumber: number; summary: string; reason: string }> = [];
     validatedRows.forEach((row) => {
@@ -507,36 +1002,55 @@ export function ImportCenterPage({
         });
       }
     });
-    setCommitReport({ inserted, failures });
+    setCommitReport({ inserted, failures, extraColumnsCount: unmappedExtraHeaders.length });
     onNotify(
       `${formatNumberFa(inserted)} ردیف معتبر با موفقیت ثبت شد (${formatNumberFa(failures.length)} ردیف رد شد).`,
     );
     setRawRows([]);
+    setSheetAoa([]);
     setHeaders([]);
     setFileName('');
     setStep(1);
   };
 
+  const handleExportDynamic = (ds: DynamicImportDataset) => {
+    const ws = XLSX.utils.json_to_sheet(ds.rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Data');
+    XLSX.writeFile(wb, `avin-dynamic-${ds.fileName.replace(/\.[^.]+$/, '')}.xlsx`);
+    onNotify('فایل اکسل داده‌های پویا دریافت شد.');
+  };
+
   const handleExport = (kind: 'employees' | 'drugs' | 'candidates') => {
     if (kind === 'employees') {
-      const rows = db.employees.map((e) => ({
-        نام: e.fullName,
-        نام_کاربری: `@${e.handle}`,
-        ایمیل: e.email,
-        سمت: e.primaryTitle,
-        داخلی: e.phoneExt,
-        سن: e.age,
-        تحصیلات: e.educationLevel,
-        جنسیت: e.gender,
-        تأهل: e.maritalStatus,
-        مانده_مرخصی: e.leaveBalanceDays,
-        شرکت‌ها: e.memberships.map((m) => m.companyId).join(', '),
-      }));
+      const customKeys = Array.from(
+        new Set(db.employees.flatMap((e) => Object.keys(e.customFields ?? {}))),
+      );
+      const rows = db.employees.map((e) => {
+        const base: Record<string, string | number | undefined> = {
+          نام: e.fullName,
+          نام_کاربری: `@${e.handle}`,
+          ایمیل: e.email,
+          سمت: e.primaryTitle,
+          تلفن_همراه: e.mobilePhone ?? '',
+          داخلی: e.phoneExt,
+          سن: e.age,
+          تحصیلات: e.educationLevel,
+          جنسیت: e.gender ?? '',
+          تأهل: e.maritalStatus ?? '',
+          مانده_مرخصی: e.leaveBalanceDays,
+          شرکت‌ها: e.memberships.map((m) => m.companyId).join(', '),
+        };
+        customKeys.forEach((k) => {
+          base[k] = e.customFields?.[k] ?? '';
+        });
+        return base;
+      });
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Employees');
       XLSX.writeFile(wb, 'avin-employees-export.xlsx');
-      onNotify('فایل اکسل فهرست پرسنل دریافت شد.');
+      onNotify('فایل اکسل فهرست پرسنل (همراه با ستون‌های سفارشی) دریافت شد.');
       return;
     }
     if (kind === 'drugs') {
@@ -608,7 +1122,7 @@ export function ImportCenterPage({
               خروجی اکسل (Export .xlsx)
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              دریافت فوری داده‌های به‌روز سامانه در قالب استاندارد اکسل
+              دریافت فوری داده‌های به‌روز سامانه همراه با ستون‌های سفارشی واردشده
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -648,6 +1162,11 @@ export function ImportCenterPage({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
               <Badge tone="sage">{formatNumberFa(commitReport.inserted)} ردیف ثبت شد</Badge>
+              {commitReport.extraColumnsCount > 0 && (
+                <Badge tone="ice">
+                  {formatNumberFa(commitReport.extraColumnsCount)} ستون جدید حفظ شد
+                </Badge>
+              )}
               {commitReport.failures.length > 0 && (
                 <Badge tone="amber">
                   {formatNumberFa(commitReport.failures.length)} ردیف ثبت نشد
@@ -685,7 +1204,7 @@ export function ImportCenterPage({
         {[
           { num: 1, title: 'انتخاب ماژول مقصد' },
           { num: 2, title: 'بارگذاری Excel / CSV' },
-          { num: 3, title: 'نگاشت ستون و تأیید' },
+          { num: 3, title: 'نگاشت هوشمند و تأیید' },
         ].map((s) => {
           const active = step === s.num;
           const done = step > s.num;
@@ -710,14 +1229,23 @@ export function ImportCenterPage({
         })}
       </div>
 
-      {/* Step 1: Module Selection */}
+      {/* Step 1: Explicit Destination Module Selection */}
       {step === 1 && (
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-sm font-bold text-slate-900">ماژول مقصد را انتخاب کنید</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            پردازش فایل‌ها به‌صورت محلی و ایمن با اعتبارسنجی Zod انجام می‌شود.
-          </p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                مرحله ۱: ماژول / بخش مقصد را مشخص کنید
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                پیش از بارگذاری فایل، مقصد ورود رکوردها را انتخاب کنید. ستون‌های اضافی فایل به‌صورت
+                خودکار حفظ می‌شوند.
+              </p>
+            </div>
+            <Badge tone="ice">مقصد انتخاب‌شده: {moduleSpec.title}</Badge>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {TARGET_MODULES.map((mod) => {
               const Icon = mod.icon;
               const selected = target === mod.id;
@@ -725,10 +1253,10 @@ export function ImportCenterPage({
                 <button
                   key={mod.id}
                   type="button"
-                  onClick={() => setTarget(mod.id)}
-                  className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-right transition ${
+                  onClick={() => handleSelectTarget(mod.id)}
+                  className={`relative flex items-start justify-between gap-3 rounded-2xl border p-4 text-right transition ${
                     selected
-                      ? 'border-blue-900 bg-sky-50/70 ring-2 ring-blue-900/10'
+                      ? 'border-blue-900 bg-sky-50/80 shadow-xs ring-2 ring-blue-900/15'
                       : 'border-slate-200 bg-white hover:border-sky-200 hover:bg-slate-50'
                   }`}
                 >
@@ -741,14 +1269,40 @@ export function ImportCenterPage({
                       <Icon className="h-5 w-5" />
                     </span>
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">{mod.subtitle}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-slate-900">{mod.title}</h3>
+                        {selected && <Badge tone="navy">فعال</Badge>}
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">{mod.subtitle}</p>
                     </div>
                   </div>
                 </button>
               );
             })}
           </div>
+
+          {dynamicDatasets.length > 0 && (
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+              <h3 className="mb-2 text-xs font-bold text-slate-800">
+                فایل‌های پویای ثبت‌شده ({formatNumberFa(dynamicDatasets.length)})
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {dynamicDatasets.slice(0, 4).map((ds, i) => (
+                  <button
+                    key={`${ds.fileName}-${i}`}
+                    type="button"
+                    onClick={() => handleExportDynamic(ds)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-sky-300 hover:bg-sky-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-emerald-700" />
+                    <span>{ds.fileName}</span>
+                    <span className="text-slate-400">({formatNumberFa(ds.rows.length)} ردیف)</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <button
               type="button"
@@ -761,9 +1315,9 @@ export function ImportCenterPage({
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-blue-900"
+              className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-blue-900"
             >
-              مرحله بعد: بارگذاری فایل
+              ادامه و بارگذاری فایل برای «{moduleSpec.title}»
             </button>
           </div>
         </section>
@@ -774,21 +1328,34 @@ export function ImportCenterPage({
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
+              <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-900 ring-1 ring-sky-200">
+                مقصد فعال: {moduleSpec.title}
+              </div>
               <h2 className="text-sm font-bold text-slate-900">
-                بارگذاری فایل برای «{moduleSpec.title}»
+                بارگذاری فایل Excel یا CSV با تشخیص هوشمند ردیف سرستون
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                فرمت‌های مجاز: <span className="font-mono">.xlsx, .xls, .csv</span>
+                فرمت‌های مجاز: <span className="font-mono">.xlsx, .xls, .csv</span> — ردیف عنوان یا
+                بنر ابتدای فایل به‌صورت خودکار رد می‌شود.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => handleDownloadTemplate(moduleSpec)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-blue-900 hover:bg-sky-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              دانلود فایل نمونه
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                تغییر ماژول مقصد
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDownloadTemplate(moduleSpec)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-blue-900 hover:bg-sky-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                دانلود فایل نمونه
+              </button>
+            </div>
           </div>
 
           <div
@@ -832,27 +1399,31 @@ export function ImportCenterPage({
         </section>
       )}
 
-      {/* Step 3: Mapping & Validation Preview */}
+      {/* Step 3: Smart Header Row Override, Mapping & Dynamic Extra Columns */}
       {step === 3 && (
         <section className="space-y-4">
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
                 <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">نگاشت ستون‌ها ({fileName})</h2>
-                  <p className="text-[11px] text-slate-500 tabular-nums">
-                    {formatNumberFa(rawRows.length)} ردیف خوانده شد
+                  <h2 className="text-sm font-bold text-slate-900">
+                    نگاشت هوشمند ستون‌ها — {fileName}
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    مقصد: <strong className="text-blue-900">{moduleSpec.title}</strong> •{' '}
+                    {formatNumberFa(rawRows.length)} ردیف داده • {formatNumberFa(headers.length)}{' '}
+                    ستون شناسایی‌شده
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge tone="sage" className="tabular-nums">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="sage">
                   <CheckCircle2 className="h-3 w-3" />
                   {formatNumberFa(validCount)} معتبر
                 </Badge>
                 {invalidCount > 0 && (
-                  <Badge tone="amber" className="tabular-nums">
+                  <Badge tone="amber">
                     <AlertTriangle className="h-3 w-3" />
                     {formatNumberFa(invalidCount)} نامعتبر
                   </Badge>
@@ -860,29 +1431,101 @@ export function ImportCenterPage({
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {moduleSpec.fields.map((field) => (
-                <div key={field.key}>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                    {field.label} {field.required && <span className="text-red-500">*</span>}
-                  </label>
-                  <select
-                    value={mapping[field.key] ?? ''}
-                    onChange={(e) =>
-                      setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
-                    }
-                    className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
-                  >
-                    <option value="">— انتخاب نشده —</option>
-                    {headers.map((h) => (
-                      <option key={h} value={h}>
-                        {h}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
+            {/* Smart Header Row Detection & Manual Override */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200/80 bg-sky-50/60 px-4 py-3">
+              <div className="flex items-center gap-2 text-xs text-blue-950">
+                <Sparkles className="h-4 w-4 shrink-0 text-blue-900" />
+                <span>
+                  ردیف سرستون تشخیص داده‌شده:{' '}
+                  <strong>ردیف {toPersianDigits(detectedRowIndex + 1)}</strong>
+                  {detectedRowIndex > 0 && (
+                    <span className="mr-1.5 text-[11px] text-emerald-800">
+                      (ردیف‌های عنوان/بنر قبلی به‌صورت خودکار رد شدند)
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="header-row-override"
+                  className="whitespace-nowrap text-[11px] font-bold text-slate-700"
+                >
+                  ردیف سرستون:
+                </label>
+                <select
+                  id="header-row-override"
+                  value={headerRowIndex}
+                  onChange={(e) => applyHeaderRow(sheetAoa, Number(e.target.value))}
+                  className="h-8 max-w-xs rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800"
+                >
+                  {sheetAoa.slice(0, Math.min(10, sheetAoa.length)).map((_, idx) => (
+                    <option key={idx} value={idx}>
+                      {buildRowPreviewLabel(idx, sheetAoa)}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
+            {/* Standard Field Mapping */}
+            {moduleSpec.fields.length > 0 && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {moduleSpec.fields.map((field) => (
+                  <div key={field.key}>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      {field.label}{' '}
+                      {field.required ? (
+                        <span className="text-red-500">*</span>
+                      ) : (
+                        <span className="text-[10px] font-normal text-slate-400">(اختیاری)</span>
+                      )}
+                    </label>
+                    <select
+                      value={mapping[field.key] ?? ''}
+                      onChange={(e) =>
+                        setMapping((prev) => ({ ...prev, [field.key]: e.target.value }))
+                      }
+                      className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs"
+                    >
+                      <option value="">— نادیده گرفتن / خودکار —</option>
+                      {headers.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Dynamic Extra Columns (auto-preserved under customFields) */}
+            {unmappedExtraHeaders.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-emerald-950">
+                    ستون‌های جدید شناسایی‌شده ({formatNumberFa(unmappedExtraHeaders.length)})
+                  </span>
+                  <span className="text-[11px] text-emerald-800">
+                    این ستون‌ها حذف نمی‌شوند و در فیلدهای پویا (customFields) هر رکورد ذخیره
+                    می‌شوند.
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {unmappedExtraHeaders.map((h) => (
+                    <span
+                      key={h}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800"
+                    >
+                      <span>{h}</span>
+                      <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                        ستون جدید (افزودن خودکار)
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
@@ -893,13 +1536,14 @@ export function ImportCenterPage({
                     <th className="whitespace-nowrap px-4 py-3 font-bold">ردیف</th>
                     <th className="whitespace-nowrap px-4 py-3 font-bold">وضعیت</th>
                     <th className="px-4 py-3 font-bold">خلاصه داده</th>
+                    <th className="px-4 py-3 font-bold">ستون‌های اضافی</th>
                     <th className="px-4 py-3 font-bold">پیام اعتبارسنجی</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {validatedRows.slice(0, 30).map((row) => (
                     <tr key={row.index} className={row.valid ? '' : 'bg-red-50/40'}>
-                      <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-2.5">
                         {toPersianDigits(row.index + 1)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
@@ -909,18 +1553,31 @@ export function ImportCenterPage({
                           <Badge tone="rose">خطا</Badge>
                         )}
                       </td>
-                      <td className="max-w-md truncate px-4 py-2.5 text-slate-700">
+                      <td className="max-w-sm truncate px-4 py-2.5 text-slate-700">
                         {Object.values(row.mapped)
                           .filter((v) => String(v).trim() !== '')
                           .slice(0, 4)
                           .join(' • ')}
                       </td>
-                      <td className="px-4 py-2.5 text-red-700">{row.error || 'آماده ثبت'}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-slate-500">
+                        {Object.keys(row.customFields).length > 0
+                          ? `${formatNumberFa(Object.keys(row.customFields).length)} فیلد پویا`
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-red-700">
+                        {row.valid ? 'آماده ثبت' : row.error}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {validatedRows.length > 30 && (
+              <div className="border-t border-slate-100 bg-slate-50 px-4 py-2 text-center text-[11px] text-slate-500">
+                نمایش ۳۰ ردیف نخست از {formatNumberFa(validatedRows.length)} ردیف شناسایی‌شده (همه
+                ردیف‌های معتبر ثبت خواهند شد).
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -937,7 +1594,7 @@ export function ImportCenterPage({
               onClick={handleCommit}
               className="rounded-xl bg-emerald-700 px-6 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-40"
             >
-              ثبت {formatNumberFa(validCount)} ردیف معتبر در سامانه
+              ثبت {formatNumberFa(validCount)} ردیف معتبر در «{moduleSpec.title}»
             </button>
           </div>
         </section>

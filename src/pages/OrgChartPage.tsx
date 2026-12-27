@@ -15,6 +15,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { CompanyId, Department, Employee, PortalDatabase, UserRole } from '../types';
 import { getCompanyBrand } from '../data/brandConfig';
@@ -22,6 +23,7 @@ import { AVATAR_PALETTE } from '../data/seed';
 import { SubsidiaryMark } from '../components/layout/SubsidiaryMark';
 import { orgService } from '../services/orgService';
 import { generateUniqueHandle } from '../utils/handleGenerator';
+import { isoDateToJalaliKey, jalaliKeyToIsoDate } from '../utils/jalali';
 import {
   canAssignRole,
   canCreateCompany,
@@ -30,7 +32,8 @@ import {
   ROLE_LABELS,
   type PermissionOverrides,
 } from '../utils/permissions';
-import { toPersianDigits } from '../utils/persian';
+import { toEnglishDigits, toPersianDigits } from '../utils/persian';
+import { normalizePersianName } from '../utils/textNormalize';
 import {
   departmentSchema,
   employeeSchema,
@@ -135,14 +138,16 @@ export function OrgChartPage({
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
   const [handleManuallyEdited, setHandleManuallyEdited] = useState(false);
-  const [skillsDraft, setSkillsDraft] = useState('');
-  const [languagesDraft, setLanguagesDraft] = useState('فارسی، انگلیسی');
+  const [skillInput, setSkillInput] = useState('');
+  const [languageInput, setLanguageInput] = useState('');
+  const [joinDateJalali, setJoinDateJalali] = useState('');
   const [empForm, setEmpForm] = useState<EmployeeInput>({
     fullName: '',
     handle: '',
     email: '',
     phoneExt: '100',
     directPhone: '',
+    mobilePhone: '',
     linkedinUrl: '',
     officeLocation: 'تهران، دفتر مرکزی',
     systemRole: 'employee',
@@ -272,21 +277,24 @@ export function OrgChartPage({
       preselectedDept?.id ?? db.departments.find((d) => d.companyId === targetCompanyId)?.id ?? '';
     setEditingEmpId(null);
     setHandleManuallyEdited(false);
-    setSkillsDraft('');
-    setLanguagesDraft('فارسی، انگلیسی');
+    setSkillInput('');
+    setLanguageInput('');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    setJoinDateJalali((isoDateToJalaliKey(todayIso) ?? '1405-10-06').replace(/-/g, '/'));
     setEmpForm({
       fullName: '',
       handle: '',
       email: '',
       phoneExt: '190',
       directPhone: '',
+      mobilePhone: '',
       linkedinUrl: '',
       officeLocation: 'تهران، دفتر مرکزی',
       systemRole: 'employee',
       primaryTitle: '',
       bio: 'همکار متخصص در گروه دارویی اوین.',
       officialJobDescription: '',
-      joinDate: '2026-12-22',
+      joinDate: todayIso,
       age: 30,
       avatarColor: AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)],
       avatarStyle: Math.floor(Math.random() * AVATAR_STYLE_COUNT),
@@ -312,14 +320,16 @@ export function OrgChartPage({
   const openEditEmployee = (emp: Employee) => {
     setEditingEmpId(emp.id);
     setHandleManuallyEdited(true);
-    setSkillsDraft(emp.skills.join('، '));
-    setLanguagesDraft(emp.languages.join('، '));
+    setSkillInput('');
+    setLanguageInput('');
+    setJoinDateJalali((isoDateToJalaliKey(emp.joinDate) ?? emp.joinDate).replace(/-/g, '/'));
     setEmpForm({
-      fullName: emp.fullName,
+      fullName: normalizePersianName(emp.fullName),
       handle: emp.handle,
       email: emp.email,
       phoneExt: emp.phoneExt,
       directPhone: emp.directPhone ?? '',
+      mobilePhone: emp.mobilePhone ?? '',
       linkedinUrl: emp.linkedinUrl ?? '',
       officeLocation: emp.officeLocation ?? '',
       systemRole: emp.systemRole,
@@ -331,26 +341,65 @@ export function OrgChartPage({
       avatarColor: emp.avatarColor,
       avatarStyle: emp.avatarStyle ?? 0,
       managerId: emp.managerId ?? null,
-      skills: emp.skills,
-      languages: emp.languages,
+      skills: [...emp.skills],
+      languages: [...emp.languages],
       memberships: emp.memberships.map((m) => ({ ...m })),
     });
     setEmpError('');
     setEmpModalOpen(true);
   };
 
+  const addTag = (field: 'skills' | 'languages', rawValue: string) => {
+    const clean = rawValue.trim();
+    if (!clean) return;
+    setEmpForm((prev) => {
+      const current = prev[field] ?? [];
+      if (current.some((item) => item.toLowerCase() === clean.toLowerCase())) return prev;
+      return { ...prev, [field]: [...current, clean] };
+    });
+    if (field === 'skills') setSkillInput('');
+    else setLanguageInput('');
+  };
+
+  const removeTag = (field: 'skills' | 'languages', tag: string) => {
+    setEmpForm((prev) => ({
+      ...prev,
+      [field]: (prev[field] ?? []).filter((item) => item !== tag),
+    }));
+  };
+
   const handleEmpSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const jalaliNormalized = toEnglishDigits(joinDateJalali).trim().replace(/\//g, '-');
+    const jMatch = /^(1[34]\d{2})-(\d{1,2})-(\d{1,2})$/.exec(jalaliNormalized);
+    let convertedJoinIso = empForm.joinDate;
+    if (jalaliNormalized) {
+      if (!jMatch) {
+        setEmpError('فرمت تاریخ شروع همکاری شمسی نامعتبر است (مثال: ۱۴۰۲/۰۳/۰۱).');
+        return;
+      }
+      const m = Number(jMatch[2]);
+      const d = Number(jMatch[3]);
+      if (m < 1 || m > 12 || d < 1 || d > 31) {
+        setEmpError('ماه یا روز تاریخ شروع همکاری شمسی نامعتبر است.');
+        return;
+      }
+      convertedJoinIso = jalaliKeyToIsoDate(
+        `${jMatch[1]}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+      );
+      if (!convertedJoinIso) {
+        setEmpError('تبدیل تاریخ شمسی شروع همکاری ممکن نشد.');
+        return;
+      }
+    }
+
     const payload: EmployeeInput = {
       ...empForm,
-      skills: skillsDraft
-        .split(/[،,]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-      languages: languagesDraft
-        .split(/[،,]/)
-        .map((s) => s.trim())
-        .filter(Boolean),
+      fullName: normalizePersianName(empForm.fullName),
+      joinDate: convertedJoinIso,
+      mobilePhone: empForm.mobilePhone?.trim() || undefined,
+      skills: empForm.skills ?? [],
+      languages: empForm.languages ?? [],
     };
     const parsed = employeeSchema.safeParse(payload);
     if (!parsed.success) {
@@ -1059,8 +1108,8 @@ export function OrgChartPage({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="sm:col-span-2">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 ایمیل سازمانی
               </label>
@@ -1071,6 +1120,19 @@ export function OrgChartPage({
                 onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
                 placeholder="name@avin-pharma.example"
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs outline-none focus:border-blue-900 focus:bg-white"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                تلفن همراه (موبایل)
+              </label>
+              <input
+                type="tel"
+                dir="ltr"
+                value={empForm.mobilePhone ?? ''}
+                onChange={(e) => setEmpForm({ ...empForm, mobilePhone: e.target.value })}
+                placeholder="09120001234"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
             <div>
@@ -1139,28 +1201,96 @@ export function OrgChartPage({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                مهارت‌ها (با ویرگول جدا کنید)
-              </label>
-              <input
-                type="text"
-                value={skillsDraft}
-                onChange={(e) => setSkillsDraft(e.target.value)}
-                placeholder="GMP، تضمین کیفیت، اکسل پیشرفته"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
-              />
+              <label className="mb-1 block text-xs font-semibold text-slate-700">مهارت‌ها</label>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={skillInput}
+                  onChange={(e) => setSkillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTag('skills', skillInput);
+                    }
+                  }}
+                  placeholder="مثلاً GMP یا اکسل پیشرفته"
+                  className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => addTag('skills', skillInput)}
+                  aria-label="افزودن مهارت"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-blue-900"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              {(empForm.skills?.length ?? 0) > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {empForm.skills?.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-900 ring-1 ring-sky-200"
+                    >
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeTag('skills', tag)}
+                        className="text-blue-700 hover:text-red-600"
+                        aria-label={`حذف ${tag}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                زبان‌ها (با ویرگول جدا کنید)
-              </label>
-              <input
-                type="text"
-                value={languagesDraft}
-                onChange={(e) => setLanguagesDraft(e.target.value)}
-                placeholder="فارسی، انگلیسی"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
-              />
+              <label className="mb-1 block text-xs font-semibold text-slate-700">زبان‌ها</label>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={languageInput}
+                  onChange={(e) => setLanguageInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTag('languages', languageInput);
+                    }
+                  }}
+                  placeholder="مثلاً انگلیسی یا آلمانی"
+                  className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-blue-900 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => addTag('languages', languageInput)}
+                  aria-label="افزودن زبان"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-blue-900"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              {(empForm.languages?.length ?? 0) > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {empForm.languages?.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-800 ring-1 ring-slate-200"
+                    >
+                      <span>{tag}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeTag('languages', tag)}
+                        className="text-slate-500 hover:text-red-600"
+                        aria-label={`حذف ${tag}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1183,13 +1313,15 @@ export function OrgChartPage({
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                تاریخ شروع همکاری
+                تاریخ شروع همکاری (شمسی)
               </label>
               <input
-                type="date"
-                value={empForm.joinDate}
-                onChange={(e) => setEmpForm({ ...empForm, joinDate: e.target.value })}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none"
+                type="text"
+                dir="ltr"
+                value={joinDateJalali}
+                onChange={(e) => setJoinDateJalali(e.target.value)}
+                placeholder="1402/03/01"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-left font-mono text-xs tabular-nums outline-none focus:border-blue-900 focus:bg-white"
               />
             </div>
           </div>

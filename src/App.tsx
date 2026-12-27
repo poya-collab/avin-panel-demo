@@ -189,7 +189,7 @@ export function App() {
   const handleStartGroupChat = (targetEmployeeId: string) => {
     if (!currentUser) return;
     const target = db.employees.find((e) => e.id === targetEmployeeId);
-    const thread = chatService.createGroupThread(`همکاری با ${target?.fullName ?? 'همکار'}`, [
+    const thread = chatService.createGroupThread(`گروه با ${target?.fullName ?? 'همکار'}`, [
       currentUser.id,
       targetEmployeeId,
     ]);

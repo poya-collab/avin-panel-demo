@@ -124,15 +124,39 @@ export function ChatDrawer({
         className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-drawer-rtl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-900 px-5 py-4 text-white">
-          <div>
-            <h3 className="text-sm font-bold">گفتگوی سریع همکاران</h3>
-            <p className="text-[11px] text-slate-300">پیام‌رسان داخلی گروه دارویی اوین</p>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-900 px-5 py-3.5 text-white">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold">گفتگوی سریع همکاران</h3>
+              {activeThread && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    activeThread.type === 'group'
+                      ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/30'
+                      : 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/30'
+                  }`}
+                >
+                  {activeThread.type === 'group' ? (
+                    <>
+                      <Users className="h-2.5 w-2.5" />
+                      <span>گروه</span>
+                    </>
+                  ) : (
+                    <span>چت خصوصی (DM)</span>
+                  )}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-slate-300">
+              {activeThread
+                ? chatService.getThreadDisplayTitle(activeThread, currentUserId, employees)
+                : 'پیام‌رسان داخلی گروه دارویی اوین'}
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
             aria-label="بستن"
           >
             <X className="h-5 w-5" />

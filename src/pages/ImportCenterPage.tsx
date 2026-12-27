@@ -14,7 +14,7 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import type { EducationLevel, PortalDatabase, UserRole } from '../types';
+import type { EducationLevel, Employee, PortalDatabase, UserRole } from '../types';
 import { academyService } from '../services/academyService';
 import { orgService } from '../services/orgService';
 import { portfolioService } from '../services/portfolioService';
@@ -31,6 +31,7 @@ import {
   toEnglishDigits,
   toPersianDigits,
 } from '../utils/persian';
+import { buildEmployeeMatchKey, normalizePersianName } from '../utils/textNormalize';
 import {
   candidateImportSchema,
   departmentSchema,
@@ -606,6 +607,7 @@ export function ImportCenterPage({
   const [parseError, setParseError] = useState('');
   const [commitReport, setCommitReport] = useState<{
     inserted: number;
+    mergedCount: number;
     createdDepartmentsCount: number;
     failures: Array<{ rowNumber: number; summary: string; reason: string }>;
     extraColumnsCount: number;
@@ -764,6 +766,18 @@ export function ImportCenterPage({
     const batchTakenHandles = db.employees.map((e) => e.handle);
     const currentJalaliYear = 1405;
 
+    // Pre-build fuzzy lookup maps for existing employees (honorific-stripped key + personnel code)
+    const existingByMatchKey = new Map<string, Employee>();
+    const existingByCode = new Map<string, Employee>();
+    for (const emp of db.employees) {
+      const key = buildEmployeeMatchKey(emp.fullName);
+      if (key && !existingByMatchKey.has(key)) existingByMatchKey.set(key, emp);
+      const pCode = toEnglishDigits(
+        emp.customFields?.['شماره پرسنلی'] ?? emp.customFields?.['کد پرسنلی'] ?? '',
+      ).trim();
+      if (pCode && !existingByCode.has(pCode)) existingByCode.set(pCode, emp);
+    }
+
     return rawRows.map((row, index) => {
       const mapped: Record<string, string> = {};
       moduleSpec.fields.forEach((f) => {
@@ -793,9 +807,15 @@ export function ImportCenterPage({
       const resolvedCompanyId = resolveCompanyId(mapped.companyId, defaultCompanyId);
 
       if (target === 'employees') {
-        const fullName = mapped.fullName ?? '';
+        const fullName = normalizePersianName(mapped.fullName ?? '');
+        const matchKey = buildEmployeeMatchKey(fullName);
+        const personnelCodeAscii = toEnglishDigits(mapped.personnelCode ?? '').trim();
+        const existingMatch =
+          (personnelCodeAscii ? existingByCode.get(personnelCodeAscii) : undefined) ??
+          (matchKey ? existingByMatchKey.get(matchKey) : undefined);
+
         const companyId = resolvedCompanyId;
-        const primaryTitle = mapped.primaryTitle || 'همکار';
+        const primaryTitle = mapped.primaryTitle || existingMatch?.primaryTitle || 'همکار';
         const deptResolution = resolveEmployeeDepartmentTarget(
           mapped.departmentId ?? '',
           companyId,
@@ -837,11 +857,14 @@ export function ImportCenterPage({
             jalaliKeyToIsoDate(
               `${joinParts.year}-${String(joinParts.month).padStart(2, '0')}-${String(joinParts.day).padStart(2, '0')}`,
             )) ||
+          existingMatch?.joinDate ||
           new Date().toISOString().slice(0, 10);
 
         const rawAge = toEnglishDigits(mapped.age ?? '').trim();
         const ageValue =
-          rawAge && !Number.isNaN(Number(rawAge)) ? Number(rawAge) : (derivedAge ?? 30);
+          rawAge && !Number.isNaN(Number(rawAge))
+            ? Number(rawAge)
+            : (derivedAge ?? existingMatch?.age ?? 30);
 
         const rawEmail = mapped.email ?? '';
         const emailValue = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : '';
@@ -850,10 +873,14 @@ export function ImportCenterPage({
         }
 
         const rawHandle = (mapped.handle ?? '').replace(/^@+/, '').trim();
-        const safeHandle = /^[a-zA-Z0-9._-]{3,32}$/.test(rawHandle)
-          ? rawHandle.toLowerCase()
-          : generateUniqueHandle(fullName || `user${index + 1}`, batchTakenHandles);
-        batchTakenHandles.push(safeHandle);
+        const safeHandle = existingMatch
+          ? existingMatch.handle
+          : /^[a-zA-Z0-9._-]{3,32}$/.test(rawHandle)
+            ? rawHandle.toLowerCase()
+            : generateUniqueHandle(fullName || `user${index + 1}`, batchTakenHandles);
+        if (!existingMatch) {
+          batchTakenHandles.push(safeHandle);
+        }
 
         const educationLevel = normalizeEducationLevel(mapped.educationLevel ?? '');
 
@@ -865,15 +892,16 @@ export function ImportCenterPage({
             .trim()
             .slice(0, 16),
           mobilePhone: validMobile || undefined,
-          systemRole: 'employee',
+          systemRole: existingMatch?.systemRole ?? 'employee',
           primaryTitle,
-          bio: 'عضو ثبت‌شده در ساختار گروه دارویی اوین',
-          officialJobDescription: `انجام وظایف تخصصی در سمت ${primaryTitle}`,
+          bio: existingMatch?.bio ?? 'عضو ثبت‌شده در ساختار گروه دارویی اوین',
+          officialJobDescription:
+            existingMatch?.officialJobDescription ?? `انجام وظایف تخصصی در سمت ${primaryTitle}`,
           joinDate: joinIso,
           birthMonthDay,
           educationLevel,
           age: Math.max(18, Math.min(80, Math.round(ageValue))),
-          avatarColor: 'bg-slate-800 text-white',
+          avatarColor: existingMatch?.avatarColor ?? 'bg-slate-800 text-white',
           customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
           memberships: [
             {
@@ -887,12 +915,16 @@ export function ImportCenterPage({
         });
         return {
           index,
-          mapped,
+          mapped: { ...mapped, fullName },
           customFields,
           valid: res.success,
           data: res.success ? res.data : null,
-          autoCreateDeptName: deptResolution.createDeptName,
+          autoCreateDeptName: existingMatch ? null : deptResolution.createDeptName,
           targetCompanyId: companyId,
+          mergeTargetId: existingMatch?.id ?? null,
+          mergeTargetName: existingMatch?.fullName ?? null,
+          matchKey,
+          personnelCodeAscii,
           error: res.success ? '' : (res.error.issues[0]?.message ?? 'خطای اعتبارسنجی'),
         };
       }
@@ -961,6 +993,9 @@ export function ImportCenterPage({
   ]);
 
   const validCount = validatedRows.filter((r) => r.valid).length;
+  const mergePreviewCount = validatedRows.filter(
+    (r) => r.valid && 'mergeTargetId' in r && Boolean(r.mergeTargetId),
+  ).length;
   const invalidCount = validatedRows.length - validCount;
 
   const handleCommit = () => {
@@ -979,6 +1014,7 @@ export function ImportCenterPage({
       writeStorage(DYNAMIC_STORAGE_KEY, updated);
       setCommitReport({
         inserted: validDynamic.length,
+        mergedCount: 0,
         createdDepartmentsCount: 0,
         failures: [],
         extraColumnsCount: headers.length,
@@ -995,8 +1031,11 @@ export function ImportCenterPage({
     }
 
     let inserted = 0;
+    let mergedCount = 0;
     let createdDepartmentsCount = 0;
     const autoDeptCache = new Map<string, string>();
+    const batchEmpByKey = new Map<string, string>();
+    const batchEmpByCode = new Map<string, string>();
     const failures: Array<{ rowNumber: number; summary: string; reason: string }> = [];
     validatedRows.forEach((row) => {
       const summary =
@@ -1016,6 +1055,29 @@ export function ImportCenterPage({
       try {
         if (target === 'employees') {
           const empPayload = row.data as Parameters<typeof orgService.addEmployee>[0];
+          const matchKey = 'matchKey' in row ? (row.matchKey as string) : '';
+          const pCode = 'personnelCodeAscii' in row ? (row.personnelCodeAscii as string) : '';
+          const preMatchedId = 'mergeTargetId' in row ? (row.mergeTargetId as string | null) : null;
+          const mergeId =
+            preMatchedId ??
+            (pCode ? batchEmpByCode.get(pCode) : undefined) ??
+            (matchKey ? batchEmpByKey.get(matchKey) : undefined) ??
+            null;
+
+          if (mergeId) {
+            orgService.mergeEmployeeData(mergeId, {
+              fullName: empPayload.fullName,
+              email: empPayload.email,
+              mobilePhone: empPayload.mobilePhone,
+              phoneExt: empPayload.phoneExt,
+              birthMonthDay: empPayload.birthMonthDay,
+              educationLevel: empPayload.educationLevel,
+              customFields: empPayload.customFields,
+            });
+            mergedCount += 1;
+            return;
+          }
+
           const autoDeptName =
             'autoCreateDeptName' in row ? (row.autoCreateDeptName as string | null) : null;
           if (autoDeptName && empPayload.memberships[0]) {
@@ -1045,7 +1107,9 @@ export function ImportCenterPage({
               idx === 0 ? { ...m, departmentId: realDeptId } : m,
             );
           }
-          orgService.addEmployee(empPayload, activeRole);
+          const created = orgService.addEmployee(empPayload, activeRole);
+          if (matchKey) batchEmpByKey.set(matchKey, created.id);
+          if (pCode) batchEmpByCode.set(pCode, created.id);
         } else if (target === 'drugs') {
           portfolioService.addDrug(
             row.data as Parameters<typeof portfolioService.addDrug>[0],
@@ -1069,12 +1133,13 @@ export function ImportCenterPage({
     });
     setCommitReport({
       inserted,
+      mergedCount,
       createdDepartmentsCount,
       failures,
       extraColumnsCount: unmappedExtraHeaders.length,
     });
     onNotify(
-      `${formatNumberFa(inserted)} ردیف معتبر ثبت شد${createdDepartmentsCount > 0 ? ` و ${formatNumberFa(createdDepartmentsCount)} واحد جدید ایجاد گردید` : ''} (${formatNumberFa(failures.length)} ردیف رد شد).`,
+      `${formatNumberFa(inserted)} ردیف جدید ثبت شد${mergedCount > 0 ? `، ${formatNumberFa(mergedCount)} رکورد با همکاران موجود ادغام شد` : ''}${createdDepartmentsCount > 0 ? `، ${formatNumberFa(createdDepartmentsCount)} واحد جدید ایجاد گردید` : ''} (${formatNumberFa(failures.length)} رد شده).`,
     );
     setRawRows([]);
     setSheetAoa([]);
@@ -1231,14 +1296,19 @@ export function ImportCenterPage({
         <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-              <Badge tone="sage">{formatNumberFa(commitReport.inserted)} ردیف ثبت شد</Badge>
-              {commitReport.createdDepartmentsCount > 0 && (
+              <Badge tone="sage">{formatNumberFa(commitReport.inserted)} ردیف جدید ثبت شد</Badge>
+              {commitReport.mergedCount > 0 && (
                 <Badge tone="blue">
+                  {formatNumberFa(commitReport.mergedCount)} رکورد ادغام و تکمیل شد
+                </Badge>
+              )}
+              {commitReport.createdDepartmentsCount > 0 && (
+                <Badge tone="ice">
                   {formatNumberFa(commitReport.createdDepartmentsCount)} واحد جدید ایجاد شد
                 </Badge>
               )}
               {commitReport.extraColumnsCount > 0 && (
-                <Badge tone="ice">
+                <Badge tone="slate">
                   {formatNumberFa(commitReport.extraColumnsCount)} ستون جدید حفظ شد
                 </Badge>
               )}
@@ -1622,10 +1692,12 @@ export function ImportCenterPage({
                         {toPersianDigits(row.index + 1)}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        {row.valid ? (
-                          <Badge tone="sage">معتبر</Badge>
-                        ) : (
+                        {!row.valid ? (
                           <Badge tone="rose">خطا</Badge>
+                        ) : 'mergeTargetId' in row && row.mergeTargetId ? (
+                          <Badge tone="blue">ادغام با موجود</Badge>
+                        ) : (
+                          <Badge tone="sage">ثبت جدید</Badge>
                         )}
                       </td>
                       <td className="max-w-sm truncate px-4 py-2.5 text-slate-700">
@@ -1639,8 +1711,14 @@ export function ImportCenterPage({
                           ? `${formatNumberFa(Object.keys(row.customFields).length)} فیلد پویا`
                           : '—'}
                       </td>
-                      <td className="px-4 py-2.5 text-red-700">
-                        {row.valid ? 'آماده ثبت' : row.error}
+                      <td
+                        className={`px-4 py-2.5 ${row.valid ? 'text-slate-600' : 'text-red-700'}`}
+                      >
+                        {!row.valid
+                          ? row.error
+                          : 'mergeTargetName' in row && row.mergeTargetName
+                            ? `ادغام اطلاعات با «${row.mergeTargetName}»`
+                            : 'آماده ثبت'}
                       </td>
                     </tr>
                   ))}
@@ -1669,7 +1747,9 @@ export function ImportCenterPage({
               onClick={handleCommit}
               className="rounded-xl bg-emerald-700 px-6 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:opacity-40"
             >
-              ثبت {formatNumberFa(validCount)} ردیف معتبر در «{moduleSpec.title}»
+              {mergePreviewCount > 0
+                ? `ثبت ${formatNumberFa(validCount - mergePreviewCount)} جدید و ادغام ${formatNumberFa(mergePreviewCount)} رکورد در «${moduleSpec.title}»`
+                : `ثبت ${formatNumberFa(validCount)} ردیف معتبر در «${moduleSpec.title}»`}
             </button>
           </div>
         </section>

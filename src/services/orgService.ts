@@ -1,6 +1,7 @@
 import type {
   CompanyMembership,
   Department,
+  EducationLevel,
   Employee,
   EmployeePost,
   NotificationPrefs,
@@ -9,6 +10,7 @@ import type {
 } from '../types';
 import { canAssignRole } from '../utils/permissions';
 import { formatTimeNowFa, generateId } from '../utils/persian';
+import { normalizePersianName } from '../utils/textNormalize';
 import {
   departmentSchema,
   employeeSchema,
@@ -30,14 +32,16 @@ export function computeTenureDays(joinDateIso: string): number {
 }
 
 function computeInitials(fullName: string): string {
-  const parts = fullName
-    .replace(/^دکتر\s+/, '')
+  const parts = normalizePersianName(fullName)
+    .replace(/^(سرکار\s+|جناب\s+)?(خانم|آقای|آقا)\s+/, '')
+    .replace(/^(دکتر|مهندس|استاد)\s+/, '')
     .trim()
-    .split(/\s+/);
+    .split(/\s+/)
+    .filter(Boolean);
   if (parts.length >= 2) {
     return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`;
   }
-  return fullName.slice(0, 2);
+  return normalizePersianName(fullName).slice(0, 2);
 }
 
 function assertUniqueEmail(email: string, excludeEmployeeId?: string): void {
@@ -201,11 +205,12 @@ export const orgService = {
     assertUniqueHandle(parsed.handle);
     assertValidMemberships(parsed.memberships, db.departments);
 
+    const normalizedName = normalizePersianName(parsed.fullName);
     const created: Employee = {
       id: generateId('emp'),
-      fullName: parsed.fullName,
+      fullName: normalizedName,
       handle: parsed.handle,
-      avatarInitials: computeInitials(parsed.fullName),
+      avatarInitials: computeInitials(normalizedName),
       avatarColor: parsed.avatarColor,
       avatarStyle: parsed.avatarStyle ?? 0,
       email: parsed.email,
@@ -269,20 +274,22 @@ export const orgService = {
     assertUniqueHandle(parsed.handle, id);
     assertValidMemberships(parsed.memberships, db.departments);
 
+    const normalizedName = normalizePersianName(parsed.fullName);
     dataStore.update((current) => ({
       ...current,
       employees: current.employees.map((emp) =>
         emp.id === id
           ? {
               ...emp,
-              fullName: parsed.fullName,
+              fullName: normalizedName,
               handle: parsed.handle,
-              avatarInitials: computeInitials(parsed.fullName),
+              avatarInitials: computeInitials(normalizedName),
               avatarColor: parsed.avatarColor,
               avatarStyle: parsed.avatarStyle ?? emp.avatarStyle,
               email: parsed.email,
               phoneExt: parsed.phoneExt,
               directPhone: parsed.directPhone ?? emp.directPhone,
+              mobilePhone: parsed.mobilePhone !== undefined ? parsed.mobilePhone : emp.mobilePhone,
               linkedinUrl: parsed.linkedinUrl ?? emp.linkedinUrl,
               officeLocation: parsed.officeLocation ?? emp.officeLocation,
               systemRole: parsed.systemRole,
@@ -300,6 +307,101 @@ export const orgService = {
           : emp,
       ),
     }));
+  },
+
+  /**
+   * Merges non-empty imported HR fields into an existing employee record
+   * without overwriting populated fields with blanks or creating duplicates.
+   */
+  mergeEmployeeData(
+    id: string,
+    patch: {
+      fullName?: string;
+      email?: string;
+      mobilePhone?: string;
+      phoneExt?: string;
+      birthMonthDay?: string;
+      educationLevel?: EducationLevel;
+      customFields?: Record<string, string>;
+    },
+  ): { employee: Employee; updatedFields: string[] } {
+    const db = dataStore.getState();
+    const existing = db.employees.find((emp) => emp.id === id);
+    if (!existing) {
+      throw new Error('همکار مورد نظر برای ادغام یافت نشد.');
+    }
+
+    const updatedFields: string[] = [];
+    const nextEmail = patch.email?.trim() || '';
+    let emailToSave = existing.email;
+    if (nextEmail && nextEmail.toLowerCase() !== existing.email.trim().toLowerCase()) {
+      assertUniqueEmail(nextEmail, id);
+      emailToSave = nextEmail;
+      updatedFields.push('ایمیل');
+    }
+
+    const nextMobile = patch.mobilePhone?.trim() || '';
+    let mobileToSave = existing.mobilePhone;
+    if (nextMobile && nextMobile !== existing.mobilePhone) {
+      mobileToSave = nextMobile;
+      updatedFields.push('تلفن همراه');
+    }
+
+    const nextPhoneExt = patch.phoneExt?.trim() || '';
+    let phoneExtToSave = existing.phoneExt;
+    if (nextPhoneExt && !existing.phoneExt?.trim()) {
+      phoneExtToSave = nextPhoneExt;
+      updatedFields.push('داخلی');
+    }
+
+    const nextBirth = patch.birthMonthDay?.trim() || '';
+    let birthToSave = existing.birthMonthDay;
+    if (nextBirth && nextBirth !== existing.birthMonthDay) {
+      birthToSave = nextBirth;
+      updatedFields.push('تاریخ تولد');
+    }
+
+    let eduToSave = existing.educationLevel;
+    if (patch.educationLevel && patch.educationLevel !== existing.educationLevel) {
+      eduToSave = patch.educationLevel;
+      updatedFields.push('مدرک تحصیلی');
+    }
+
+    const mergedCustomFields: Record<string, string> = { ...(existing.customFields ?? {}) };
+    let customChanged = false;
+    if (patch.customFields) {
+      for (const [k, v] of Object.entries(patch.customFields)) {
+        const cleanVal = String(v ?? '').trim();
+        if (cleanVal !== '' && mergedCustomFields[k] !== cleanVal) {
+          mergedCustomFields[k] = cleanVal;
+          customChanged = true;
+        }
+      }
+    }
+    if (customChanged) updatedFields.push('فیلدهای تکمیلی');
+
+    const normalizedExistingName = normalizePersianName(existing.fullName);
+    if (normalizedExistingName !== existing.fullName) {
+      updatedFields.push('نام');
+    }
+
+    const updated: Employee = {
+      ...existing,
+      fullName: normalizedExistingName,
+      avatarInitials: computeInitials(normalizedExistingName),
+      email: emailToSave,
+      mobilePhone: mobileToSave,
+      phoneExt: phoneExtToSave,
+      birthMonthDay: birthToSave,
+      educationLevel: eduToSave,
+      customFields: Object.keys(mergedCustomFields).length > 0 ? mergedCustomFields : undefined,
+    };
+
+    dataStore.update((current) => ({
+      ...current,
+      employees: current.employees.map((emp) => (emp.id === id ? updated : emp)),
+    }));
+    return { employee: updated, updatedFields };
   },
 
   deleteEmployee(id: string, currentUserId?: string): void {
